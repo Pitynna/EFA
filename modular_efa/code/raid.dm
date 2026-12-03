@@ -210,6 +210,9 @@ SUBSYSTEM_DEF(efa_raids)
 				var/mob/living/carbon/human/efa_scav/agg_bot = new(T, EFA_SCAV_AGGRESSIVE, src)
 				scavs += agg_bot
 				qdel(A)
+			else if(istype(A, /obj/effect/efa_boss_poi_spawn))
+				spawn_boss_squad(T, 2)
+				qdel(A)
 
 	if(!spawn_turf)
 		spawn_turf = locate(corner.x + 2, corner.y + floor(h / 2), corner.z)
@@ -402,6 +405,7 @@ SUBSYSTEM_DEF(efa_raids)
 		return
 	closed = TRUE
 	clear_spectators_for_target(null)
+	mark_living_bot_held_items_in_db()
 
 	for(var/mob/living/carbon/human/efa_scav/bot in scavs)
 		if(!QDELETED(bot))
@@ -427,6 +431,7 @@ SUBSYSTEM_DEF(efa_raids)
 
 	var/datum/efa_db_client/db = get_efa_db()
 	db.query_sync("CALL efa_sp_close_raid(?)", list(raid_id))
+	efa_resolve_raid_insurance(raid_id)
 	SSefa_raids.active_raids -= src
 
 /datum/efa_raid_participation
