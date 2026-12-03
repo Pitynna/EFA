@@ -60,6 +60,7 @@
 
 	loaded = TRUE
 	load_error = null
+	load_progression_from_db()
 	return TRUE
 
 /datum/efa_profile/proc/reload_from_db()

@@ -26,6 +26,9 @@
 	var/datum/efa_profile/profile
 	var/list/obj/structure/efa_stash_locker/lockers = list()
 	var/obj/structure/efa_raid_door/raid_door
+	var/obj/structure/efa_comms_laptop/comms_laptop
+	var/obj/structure/efa_workbench/workbench
+	var/obj/structure/efa_generator/generator
 	var/list/last_raid_report
 
 /datum/efa_shelter/proc/load_room()
@@ -47,6 +50,9 @@
 /datum/efa_shelter/proc/bind_lockers()
 	lockers = list()
 	raid_door = null
+	comms_laptop = null
+	workbench = null
+	generator = null
 	if(!reservation)
 		return
 	for(var/turf/T in reservation.reserved_turfs)
@@ -56,6 +62,15 @@
 		for(var/obj/structure/efa_raid_door/door in T)
 			door.shelter = src
 			raid_door = door
+		for(var/obj/structure/efa_comms_laptop/lap in T)
+			lap.shelter = src
+			comms_laptop = lap
+		for(var/obj/structure/efa_workbench/wb in T)
+			wb.shelter = src
+			workbench = wb
+		for(var/obj/structure/efa_generator/gen in T)
+			gen.shelter = src
+			generator = gen
 
 /datum/map_template/efa_shelter
 	name = "EFA shelter"

@@ -54,6 +54,10 @@ SUBSYSTEM_DEF(efa_selftest)
 			efa_selftest_stage_c_crash_recover(failures)
 		if("stage_d_full")
 			efa_selftest_stage_d_full(failures)
+		if("stage_e_full")
+			efa_selftest_stage_e_full(failures)
+		if("stage_e_verify_restart")
+			efa_selftest_stage_e_verify_restart(failures)
 		else
 			failures += "unknown selftest mode: [mode]"
 
@@ -69,13 +73,13 @@ SUBSYSTEM_DEF(efa_selftest)
 	var/datum/efa_profile/alpha = new /datum/efa_profile("selftest_alpha", "Тест Альфа")
 	efa_selftest_assert(alpha.load_from_db(), "Alpha initial profile load from MySQL", failures)
 	var/initial_count = length(alpha.items_by_id)
-	efa_selftest_assert(initial_count == 7, "Alpha starter kit has exactly 7 items including 2x2 secure container (got [initial_count])", failures)
+	efa_selftest_assert(initial_count == 14, "Alpha starter kit has exactly 14 items including 2x2 secure + Stage E hideout starter (got [initial_count])", failures)
 
 	// Re-login must NOT duplicate starter kit.
 	var/datum/efa_profile/alpha_relogin = new /datum/efa_profile("selftest_alpha", "Тест Альфа")
 	efa_selftest_assert(alpha_relogin.load_from_db(), "Alpha second load succeeds", failures)
 	efa_selftest_assert(alpha_relogin.mercenary_id == alpha.mercenary_id, "Alpha keeps same mercenary_id ([alpha.mercenary_id])", failures)
-	efa_selftest_assert(length(alpha_relogin.items_by_id) == 7, "Alpha second load does not duplicate starter kit", failures)
+	efa_selftest_assert(length(alpha_relogin.items_by_id) == 14, "Alpha second load does not duplicate starter kit", failures)
 
 	// Find equipped backpack and its nested IFAK medkit (340/400).
 	var/datum/efa_item_instance/backpack = alpha.get_equipped_item(EFA_SLOT_BACK)
@@ -160,7 +164,7 @@ SUBSYSTEM_DEF(efa_selftest)
 /proc/efa_selftest_stage_b_verify_restart(list/failures)
 	var/datum/efa_profile/alpha = new /datum/efa_profile("selftest_alpha", "Тест Альфа")
 	efa_selftest_assert(alpha.load_from_db(), "Alpha loads cleanly after DreamDaemon + MySQL restart", failures)
-	efa_selftest_assert(length(alpha.items_by_id) == 7, "Alpha still has exactly 7 items after restart (no duplicate starter kit)", failures)
+	efa_selftest_assert(length(alpha.items_by_id) == 14, "Alpha still has exactly 14 items after restart (no duplicate starter kit)", failures)
 
 	var/datum/efa_item_instance/backpack = null
 	var/datum/efa_item_instance/ifak = null
