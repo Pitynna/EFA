@@ -1,0 +1,225 @@
+//MAP CONVERTED BY dmm2tgm.py THIS HEADER COMMENT PREVENTS RECONVERSION, DO NOT REMOVE
+"a" = (
+/turf/closed/wall/indestructible,
+/area/efa_raid_test)
+"b" = (
+/turf/open/floor/plating,
+/area/efa_raid_test)
+"c" = (
+/obj/effect/efa_raid_spawn,
+/turf/open/floor/plating,
+/area/efa_raid_test)
+"d" = (
+/obj/structure/surface/table,
+/obj/effect/efa_loot_marker,
+/turf/open/floor/plating,
+/area/efa_raid_test)
+"e" = (
+/obj/structure/surface/table,
+/obj/effect/efa_quest_marker,
+/turf/open/floor/plating,
+/area/efa_raid_test)
+"f" = (
+/obj/structure/efa_test_hazard,
+/turf/open/floor/plating,
+/area/efa_raid_test)
+"g" = (
+/obj/effect/efa_extract_zone,
+/turf/open/floor/plating,
+/area/efa_raid_extract)
+
+(1,1,1) = {"
+a
+a
+a
+a
+a
+a
+a
+a
+a
+a
+a
+"}
+(2,1,1) = {"
+a
+b
+b
+b
+b
+c
+b
+b
+b
+b
+a
+"}
+(3,1,1) = {"
+a
+b
+b
+b
+b
+b
+b
+b
+b
+b
+a
+"}
+(4,1,1) = {"
+a
+b
+b
+a
+a
+b
+a
+a
+b
+b
+a
+"}
+(5,1,1) = {"
+a
+b
+b
+a
+b
+b
+b
+a
+b
+b
+a
+"}
+(6,1,1) = {"
+a
+b
+b
+b
+b
+d
+b
+b
+b
+b
+a
+"}
+(7,1,1) = {"
+a
+b
+b
+b
+b
+b
+b
+b
+b
+b
+a
+"}
+(8,1,1) = {"
+a
+b
+b
+a
+b
+e
+b
+a
+b
+b
+a
+"}
+(9,1,1) = {"
+a
+b
+b
+a
+b
+b
+b
+a
+b
+b
+a
+"}
+(10,1,1) = {"
+a
+b
+b
+a
+a
+b
+a
+a
+b
+b
+a
+"}
+(11,1,1) = {"
+a
+b
+b
+b
+b
+b
+b
+b
+b
+b
+a
+"}
+(12,1,1) = {"
+a
+b
+f
+b
+b
+b
+b
+b
+b
+b
+a
+"}
+(13,1,1) = {"
+a
+b
+b
+b
+g
+g
+g
+b
+b
+b
+a
+"}
+(14,1,1) = {"
+a
+b
+b
+b
+g
+g
+g
+b
+b
+b
+a
+"}
+(15,1,1) = {"
+a
+a
+a
+a
+a
+a
+a
+a
+a
+a
+a
+"}

@@ -18,6 +18,8 @@ type EfaItem = {
   inner_h: number;
   is_container: BooleanLike;
   allow_nested_filled: BooleanLike;
+  forbids_nested_containers: BooleanLike;
+  locked_to_slot: BooleanLike;
   location_kind: 'stash' | 'equipped' | 'container';
   parent_item_id: number | null;
   equip_slot: string | null;
@@ -364,6 +366,15 @@ export const EfaStash = () => {
     [items],
   );
 
+  const equippedSecure = useMemo(
+    () =>
+      items.find(
+        (item) =>
+          item.location_kind === 'equipped' && item.equip_slot === 'secure',
+      ) || null,
+    [items],
+  );
+
   const openContainerChildren = useMemo(() => {
     if (!openContainer) {
       return [];
@@ -403,7 +414,7 @@ export const EfaStash = () => {
 
   const renderEquipSlot = (
     slotTitle: string,
-    slotKey: 'back' | 'rig',
+    slotKey: 'back' | 'rig' | 'secure',
     item: EfaItem | null,
   ) => {
     const isSelected = !!item && selectedItem?.id === item.id;
@@ -460,13 +471,15 @@ export const EfaStash = () => {
                     onClick={() => openContainerItem(item)}
                   />
                 )}
-                <Button
-                  content="В шкаф"
-                  disabled={!!busy}
-                  onClick={() =>
-                    act('move_to_stash', { item_id: item.id, auto: 1 })
-                  }
-                />
+                {!item.locked_to_slot && (
+                  <Button
+                    content="В шкаф"
+                    disabled={!!busy}
+                    onClick={() =>
+                      act('move_to_stash', { item_id: item.id, auto: 1 })
+                    }
+                  />
+                )}
               </Flex>
             </Stack.Item>
           </Stack>
@@ -599,6 +612,14 @@ export const EfaStash = () => {
                         Кол-во: <b>{selectedItem.quantity}</b>
                       </Box>
                     )}
+                    <Box
+                      color={selectedItem.flea_eligible ? '#9ae6b4' : '#a0aec0'}
+                      fontSize="12px"
+                    >
+                      {selectedItem.flea_eligible
+                        ? 'Найден в рейде (барахолка)'
+                        : 'Без барахолки'}
+                    </Box>
                     <Box color="#a0aec0" fontSize="12px">
                       При переносе:{' '}
                       <b>
@@ -664,18 +685,19 @@ export const EfaStash = () => {
                           }
                         />
                       )}
-                    {selectedItem.location_kind !== 'stash' && (
-                      <Button
-                        content="В шкаф (авто)"
-                        disabled={!!busy}
-                        onClick={() =>
-                          act('move_to_stash', {
-                            item_id: selectedItem.id,
-                            auto: 1,
-                          })
-                        }
-                      />
-                    )}
+                    {selectedItem.location_kind !== 'stash' &&
+                      !selectedItem.locked_to_slot && (
+                        <Button
+                          content="В шкаф (авто)"
+                          disabled={!!busy}
+                          onClick={() =>
+                            act('move_to_stash', {
+                              item_id: selectedItem.id,
+                              auto: 1,
+                            })
+                          }
+                        />
+                      )}
                     {openContainer && openContainer.id !== selectedItem.id && (
                       <Button
                         content={`В «${openContainer.name}» (авто)`}
@@ -717,6 +739,11 @@ export const EfaStash = () => {
                   <Section title={`Наёмник: ${mercenary_name}`}>
                     {renderEquipSlot('Спина (Рюкзак)', 'back', equippedBack)}
                     {renderEquipSlot('Разгрузка', 'rig', equippedRig)}
+                    {renderEquipSlot(
+                      'Защищённый контейнер (2×2)',
+                      'secure',
+                      equippedSecure,
+                    )}
                   </Section>
                 </Stack.Item>
                 <Stack.Item grow>

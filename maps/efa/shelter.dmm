@@ -21,6 +21,10 @@
 /obj/structure/efa_stash_locker/crate,
 /turf/open/floor/plating,
 /area/efa_shelter)
+"g" = (
+/obj/structure/efa_raid_door,
+/turf/open/floor/plating,
+/area/efa_shelter)
 
 (1,1,1) = {"
 a
@@ -64,7 +68,7 @@ b
 b
 b
 b
-b
+g
 a
 "}
 (6,1,1) = {"

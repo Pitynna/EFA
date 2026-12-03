@@ -25,6 +25,8 @@
 	var/mob/living/carbon/human/efa_mercenary/mercenary
 	var/datum/efa_profile/profile
 	var/list/obj/structure/efa_stash_locker/lockers = list()
+	var/obj/structure/efa_raid_door/raid_door
+	var/list/last_raid_report
 
 /datum/efa_shelter/proc/load_room()
 	var/datum/map_template/efa_shelter/template = new
@@ -44,12 +46,16 @@
 
 /datum/efa_shelter/proc/bind_lockers()
 	lockers = list()
+	raid_door = null
 	if(!reservation)
 		return
 	for(var/turf/T in reservation.reserved_turfs)
 		for(var/obj/structure/efa_stash_locker/locker in T)
 			locker.shelter = src
 			lockers += locker
+		for(var/obj/structure/efa_raid_door/door in T)
+			door.shelter = src
+			raid_door = door
 
 /datum/map_template/efa_shelter
 	name = "EFA shelter"
@@ -69,11 +75,17 @@
 /mob/living/carbon/human/efa_mercenary
 	faction = FACTION_NEUTRAL
 	var/datum/efa_profile/efa_profile
+	var/datum/efa_raid_participation/active_raid_part
 
 /mob/living/carbon/human/efa_mercenary/Login()
 	. = ..()
-	to_chat(src, SPAN_NOTICE("Вы в своём тестовом убежище. Подойдите к шкафу или ящику, чтобы открыть единый схрон."))
-	log_world("EFA shelter login: [ckey] at [x],[y],[z], admin=[!!client?.admin_holder], merc_id=[efa_profile?.mercenary_id || 0]")
+	if(active_raid_part && !active_raid_part.finished)
+		to_chat(src, SPAN_BOLDNOTICE("Вы вернулись к своему телу в активном рейде #[active_raid_part.raid_id]."))
+	else
+		to_chat(src, SPAN_NOTICE("Вы в своём тестовом убежище. Подойдите к шкафу или ящику, чтобы открыть единый схрон, либо к двери «Выход в рейд»."))
+		if(efa_profile && efa_profile.pending_crash_notice)
+			to_chat(src, SPAN_WARNING("Предыдущий незавершённый рейд был отменён из-за аварийной остановки сервера. Вы возвращены в убежище живым со снаряжением и защищённым контейнером на момент входа (без добычи отменённого рейда)."))
+	log_world("EFA shelter login: [ckey] at [x],[y],[z], admin=[!!client?.admin_holder], merc_id=[efa_profile?.mercenary_id || 0], in_raid=[!!active_raid_part]")
 
 /mob/living/carbon/human/efa_mercenary/proc/describe_item_home_place(obj/item/I)
 	if(I == back)
@@ -207,10 +219,13 @@
 		mercenary.job = "Наёмник"
 		shelter.profile.sync_equipped_visuals(mercenary)
 	else
-		// Target home entry rule (answer #10): re-entering the shelter always spawns at the fixed home point.
 		mercenary.efa_profile = shelter.profile
-		mercenary.forceMove(shelter.spawn_point)
-		mercenary.lastarea = get_area(mercenary)
+		// Answer #8 & #10: reconnect in an active live raid returns to the body in the raid;
+		// reconnect at home always returns to the fixed shelter spawn point.
+		var/in_live_raid = mercenary.active_raid_part && !mercenary.active_raid_part.finished && mercenary.stat != DEAD
+		if(!in_live_raid)
+			mercenary.forceMove(shelter.spawn_point)
+			mercenary.lastarea = get_area(mercenary)
 		shelter.profile.sync_equipped_visuals(mercenary)
 		close_spawn_windows()
 		mercenary.key = key

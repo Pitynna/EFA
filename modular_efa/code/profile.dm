@@ -1,4 +1,4 @@
-// EFA persistent mercenary profile and write-through MySQL stash operations.
+// EFA persistent mercenary profile and write-through MySQL stash & raid operations.
 
 /datum/efa_profile
 	var/ckey = ""
@@ -8,12 +8,15 @@
 	var/stash_width = 12
 	var/stash_height = 50
 	var/stash_version = 0
+	var/active_participation_id = null
+	var/pending_crash_notice = FALSE
 	var/loaded = FALSE
 	var/loading = FALSE
 	var/load_error = null
 	var/busy_op = FALSE
 	var/op_counter = 0
 	var/list/items_by_id = list()
+	var/list/quest_stash_items = list()
 
 /datum/efa_profile/New(_ckey, _display_name)
 	..()
@@ -45,6 +48,8 @@
 	stash_width = text2num("[row["stash_width"]]") || 12
 	stash_height = text2num("[row["stash_height"]]") || 50
 	stash_version = text2num("[row["stash_version"]]") || 1
+	active_participation_id = isnull(row["active_participation_id"]) ? null : text2num("[row["active_participation_id"]]")
+	pending_crash_notice = !!text2num("[row["pending_crash_notice"]]")
 
 	var/items_ok = reload_items_internal(db)
 	loading = FALSE
@@ -62,7 +67,7 @@
 		return load_from_db()
 	var/datum/efa_db_client/db = get_efa_db()
 	var/datum/efa_db_result/ver_res = db.query_sync(
-		"SELECT stash_width, stash_height, stash_version FROM efa_shelters WHERE mercenary_id = ?",
+		"SELECT s.stash_width, s.stash_height, s.stash_version, m.active_participation_id, m.pending_crash_notice FROM efa_shelters s INNER JOIN efa_mercenaries m ON m.id = s.mercenary_id WHERE s.mercenary_id = ?",
 		list(mercenary_id)
 	)
 	if(!ver_res.ok || !length(ver_res.rows))
@@ -73,6 +78,8 @@
 	stash_width = text2num("[row["stash_width"]]") || stash_width
 	stash_height = text2num("[row["stash_height"]]") || stash_height
 	stash_version = text2num("[row["stash_version"]]") || stash_version
+	active_participation_id = isnull(row["active_participation_id"]) ? null : text2num("[row["active_participation_id"]]")
+	pending_crash_notice = !!text2num("[row["pending_crash_notice"]]")
 
 	if(!reload_items_internal(db))
 		load_error = "Не удалось открыть схрон"
@@ -84,7 +91,7 @@
 
 /datum/efa_profile/proc/reload_items_internal(datum/efa_db_client/db)
 	var/datum/efa_db_result/items_res = db.query_sync(
-		"SELECT id, mercenary_id, type_id, location_kind, parent_item_id, equip_slot, grid_x, grid_y, rotated, quantity, CAST(durability AS DOUBLE) AS durability, CAST(max_durability AS DOUBLE) AS max_durability, flea_eligible FROM efa_item_instances WHERE mercenary_id = ? ORDER BY id ASC",
+		"SELECT id, mercenary_id, type_id, location_kind, parent_item_id, equip_slot, grid_x, grid_y, rotated, quantity, CAST(durability AS DOUBLE) AS durability, CAST(max_durability AS DOUBLE) AS max_durability, flea_eligible, in_raid_participation_id FROM efa_item_instances WHERE mercenary_id = ? ORDER BY id ASC",
 		list(mercenary_id)
 	)
 	if(!items_res.ok)
@@ -107,9 +114,23 @@
 		inst.durability = isnull(r["durability"]) ? null : text2num("[r["durability"]]")
 		inst.max_durability = isnull(r["max_durability"]) ? null : text2num("[r["max_durability"]]")
 		inst.flea_eligible = !!text2num("[r["flea_eligible"]]")
+		inst.in_raid_participation_id = isnull(r["in_raid_participation_id"]) ? null : text2num("[r["in_raid_participation_id"]]")
 		new_map["[inst.id]"] = inst
 
 	items_by_id = new_map
+
+	var/datum/efa_db_result/quest_res = db.query_sync(
+		"SELECT id, quest_item_type_id, source_raid_id FROM efa_quest_stash_items WHERE mercenary_id = ? ORDER BY id ASC",
+		list(mercenary_id)
+	)
+	if(quest_res.ok)
+		quest_stash_items = list()
+		for(var/list/qr in quest_res.rows)
+			quest_stash_items += list(list(
+				"id" = text2num("[qr["id"]]"),
+				"type_id" = "[qr["quest_item_type_id"]]",
+				"source_raid_id" = isnull(qr["source_raid_id"]) ? null : text2num("[qr["source_raid_id"]]"),
+			))
 	return TRUE
 
 /datum/efa_profile/proc/get_item(item_id)
@@ -121,7 +142,7 @@
 	var/list/result = list()
 	for(var/key in items_by_id)
 		var/datum/efa_item_instance/inst = items_by_id[key]
-		if(inst.location_kind == EFA_LOC_STASH)
+		if(inst.location_kind == EFA_LOC_STASH && isnull(inst.in_raid_participation_id))
 			result += inst
 	return result
 
@@ -153,10 +174,14 @@
 	var/datum/efa_item_instance/inst = get_item(item_id)
 	if(!inst)
 		return list("ok" = FALSE, "error" = "Предмет не найден.")
+	if(!isnull(inst.in_raid_participation_id))
+		return list("ok" = FALSE, "error" = "Этот предмет сейчас задействован в активном рейде.")
 
 	var/datum/efa_item_def/def = inst.get_def()
 	if(!def)
 		return list("ok" = FALSE, "error" = "Неизвестный тип предмета.")
+	if(def.locked_to_slot && (target_kind != EFA_LOC_EQUIPPED || target_slot != inst.equip_slot))
+		return list("ok" = FALSE, "error" = "Защищённый контейнер закреплён за персонажем и не снимается.")
 
 	var/rot_flag = !!target_rotated
 	var/eff_w = inst.get_width(rot_flag)
@@ -175,11 +200,15 @@
 			var/datum/efa_item_instance/parent_inst = get_item(target_parent_id)
 			if(!parent_inst)
 				return list("ok" = FALSE, "error" = "Целевой контейнер не найден.")
+			if(!isnull(parent_inst.in_raid_participation_id))
+				return list("ok" = FALSE, "error" = "Целевой контейнер сейчас находится в активном рейде.")
 			var/datum/efa_item_def/parent_def = parent_inst.get_def()
 			if(!parent_def || !parent_def.is_container())
 				return list("ok" = FALSE, "error" = "В этот предмет нельзя складывать вещи.")
 			if(efa_would_create_cycle(items_by_id, inst.id, parent_inst.id))
 				return list("ok" = FALSE, "error" = "Нельзя положить контейнер внутрь самого себя.")
+			if(parent_def.forbids_nested_containers && def.is_container())
+				return list("ok" = FALSE, "error" = "В защищённый контейнер 2×2 нельзя класть рюкзаки, разгрузки и другие контейнеры (даже пустые).")
 			if(def.is_container() && !def.allow_nested_filled)
 				var/list/moving_children = get_container_children(inst.id)
 				if(length(moving_children))
@@ -269,6 +298,8 @@
 	var/datum/efa_item_def/parent_def = parent_inst.get_def()
 	if(!def || !parent_def || !parent_def.is_container())
 		return list("ok" = FALSE, "error" = "Выбранный предмет не является контейнером.")
+	if(parent_def.forbids_nested_containers && def.is_container())
+		return list("ok" = FALSE, "error" = "В защищённый контейнер 2×2 нельзя класть рюкзаки, разгрузки и другие контейнеры (даже пустые).")
 	var/list/slot = efa_find_first_free_slot(get_container_children(parent_inst.id), parent_def.inner_w, parent_def.inner_h, inst.id, def.grid_w, def.grid_h, inst.rotated)
 	if(!slot)
 		return list("ok" = FALSE, "error" = "В контейнере «[parent_inst.get_display_name()]» нет свободного места. Предмет остался на прежнем месте.")
@@ -282,6 +313,77 @@
 		return list("ok" = FALSE, "error" = "Надетую экипировку повернуть нельзя.")
 	var/new_rot = !inst.rotated
 	return move_item(inst.id, inst.location_kind, inst.parent_item_id, null, inst.grid_x, inst.grid_y, new_rot)
+
+/datum/efa_profile/proc/start_raid_in_db(op_key, map_id, duration_seconds)
+	if(!loaded || !mercenary_id)
+		return list("ok" = FALSE, "error" = "Профиль не загружен.")
+	var/used_key = op_key || next_op_key("raidstart")
+	var/datum/efa_db_client/db = get_efa_db()
+	var/datum/efa_db_result/res = db.query_sync(
+		"CALL efa_sp_start_raid(?, ?, ?, ?)",
+		list(used_key, mercenary_id, map_id, duration_seconds)
+	)
+	if(!res.ok || !length(res.rows))
+		log_world("EFA start_raid DB error (merc=[mercenary_id]): [res.error]")
+		return list("ok" = FALSE, "error" = "Не удалось подготовить рейд в базе данных.")
+
+	var/list/row = res.rows[1]
+	var/code = "[row["result_code"]]"
+	if(code != "ok")
+		return list("ok" = FALSE, "error" = (code == "already_in_raid") ? "Наёмник уже участвует в активном рейде." : "Ошибка запуска рейда ([code]).", "code" = code)
+
+	var/raid_id = text2num("[row["raid_id"]]")
+	var/part_id = text2num("[row["participation_id"]]")
+	var/replayed = !!text2num("[row["replayed"]]")
+	reload_from_db()
+	return list("ok" = TRUE, "raid_id" = raid_id, "participation_id" = part_id, "replayed" = replayed, "op_key" = used_key)
+
+/datum/efa_profile/proc/cancel_raid_prepare_in_db(participation_id)
+	if(!mercenary_id || !participation_id)
+		return FALSE
+	var/datum/efa_db_client/db = get_efa_db()
+	var/datum/efa_db_result/res = db.query_sync(
+		"CALL efa_sp_cancel_raid_prepare(?, ?)",
+		list(participation_id, mercenary_id)
+	)
+	reload_from_db()
+	return res.ok
+
+/datum/efa_profile/proc/finish_participation_in_db(op_key, participation_id, outcome, list/new_items, list/quest_items, list/report)
+	if(!mercenary_id || !participation_id)
+		return list("ok" = FALSE, "error" = "Нет активного участия в рейде.")
+	var/used_key = op_key || next_op_key("raidfin")
+	var/new_items_json = (islist(new_items) && length(new_items)) ? json_encode(new_items) : "[]"
+	var/quest_items_json = (islist(quest_items) && length(quest_items)) ? json_encode(quest_items) : "[]"
+	var/report_json = islist(report) ? json_encode(report) : "{}"
+
+	var/datum/efa_db_client/db = get_efa_db()
+	var/datum/efa_db_result/res = db.query_sync(
+		"CALL efa_sp_finish_participation(?, ?, ?, ?, ?, ?, ?)",
+		list(used_key, participation_id, mercenary_id, outcome, new_items_json, quest_items_json, report_json)
+	)
+	if(!res.ok || !length(res.rows))
+		log_world("EFA finish_participation DB error (merc=[mercenary_id], part=[participation_id]): [res.error]")
+		return list("ok" = FALSE, "error" = "Не удалось зафиксировать исход рейда в базе данных.")
+
+	var/list/row = res.rows[1]
+	var/code = "[row["result_code"]]"
+	if(code != "ok")
+		return list("ok" = FALSE, "error" = "Ошибка завершения рейда ([code]).", "code" = code)
+
+	var/committed_outcome = "[row["committed_outcome"]]"
+	var/replayed = !!text2num("[row["replayed"]]")
+	reload_from_db()
+	return list("ok" = TRUE, "committed_outcome" = committed_outcome, "stash_version" = stash_version, "replayed" = replayed)
+
+/datum/efa_profile/proc/ack_crash_notice()
+	if(!mercenary_id)
+		return FALSE
+	var/datum/efa_db_client/db = get_efa_db()
+	var/datum/efa_db_result/res = db.query_sync("CALL efa_sp_ack_crash_notice(?)", list(mercenary_id))
+	if(res.ok)
+		pending_crash_notice = FALSE
+	return res.ok
 
 /datum/efa_profile/proc/sync_equipped_visuals(mob/living/carbon/human/efa_mercenary/merc)
 	if(QDELETED(merc))
@@ -309,7 +411,6 @@
 	if(!def || !def.visual_item_path)
 		return
 
-	// If player took their visual gear into hands in the shelter, keep it synced instead of duplicating.
 	for(var/obj/item/held in list(merc.l_hand, merc.r_hand))
 		if(held && istype(held, def.visual_item_path))
 			held.name = inst.get_display_name()
@@ -342,8 +443,7 @@
 		out += list(inst.to_ui_data(child_counts["[inst.id]"] || 0))
 	return out
 
-// Visual representations of equipped EFA gear on the mercenary in the shelter.
-// Actual persistent contents live in MySQL and are managed through the EFA stash/inventory UI.
+// Visual representations of equipped EFA gear on the mercenary.
 
 /obj/item/storage/backpack/efa_visual
 	name = "Тестовый рюкзак (4×4)"
