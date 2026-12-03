@@ -94,13 +94,64 @@
 
 /mob/living/carbon/human/efa_mercenary/Login()
 	. = ..()
+	efa_apply_clean_hud()
 	if(active_raid_part && !active_raid_part.finished)
 		to_chat(src, SPAN_BOLDNOTICE("Вы вернулись к своему телу в активном рейде #[active_raid_part.raid_id]."))
 	else
-		to_chat(src, SPAN_NOTICE("Вы в своём тестовом убежище. Подойдите к шкафу или ящику, чтобы открыть единый схрон, либо к двери «Выход в рейд»."))
+		to_chat(src, SPAN_NOTICE("Вы в убежище. Нажмите «Инвентарь» (или глагол в вкладке EFA), чтобы открыть снаряжение, либо подойдите к шкафу схрона или двери «Выход в рейд»."))
 		if(efa_profile && efa_profile.pending_crash_notice)
 			to_chat(src, SPAN_WARNING("Предыдущий незавершённый рейд был отменён из-за аварийной остановки сервера. Вы возвращены в убежище живым со снаряжением и защищённым контейнером на момент входа (без добычи отменённого рейда)."))
 	log_world("EFA shelter login: [ckey] at [x],[y],[z], admin=[!!client?.admin_holder], merc_id=[efa_profile?.mercenary_id || 0], in_raid=[!!active_raid_part]")
+
+// Hide legacy CM-SS13 marine gear HUD cluster (Screenshot 2) and show a clean EFT Inventory button.
+/mob/living/carbon/human/efa_mercenary/proc/efa_apply_clean_hud()
+	if(!client || !hud_used)
+		return
+	hud_used.inventory_shown = FALSE
+	hud_used.hidden_inventory_update()
+	for(var/atom/movable/screen/S in client.screen.Copy())
+		if(istype(S, /atom/movable/screen/inventory))
+			var/atom/movable/screen/inventory/inv = S
+			// Keep only hands visible; hide legacy CM marine slots (back/belt/id/pockets/clothes/toggle)!
+			if(inv.slot_id != WEAR_L_HAND && inv.slot_id != WEAR_R_HAND)
+				client.screen -= S
+		else if(S.name == "equip" || S.name == "toggle")
+			client.screen -= S
+	var/atom/movable/screen/efa_inv_btn/btn = new()
+	client.screen += btn
+
+/atom/movable/screen/efa_inv_btn
+	name = "Инвентарь EFA"
+	icon = 'icons/obj/items/clothing/backpacks.dmi'
+	icon_state = "backpack"
+	screen_loc = "WEST+1:6,SOUTH:5"
+	layer = HUD_LAYER
+
+/atom/movable/screen/efa_inv_btn/Click(location, control, params)
+	var/mob/living/carbon/human/efa_mercenary/merc = usr
+	if(istype(merc))
+		merc.efa_open_inventory_ui()
+	return TRUE
+
+/mob/living/carbon/human/efa_mercenary/proc/efa_open_inventory_ui()
+	if(!client || !efa_profile)
+		return
+	// If in shelter and adjacent to a locker, open the full stash + equipment EFT UI; otherwise open equipment/raid inventory UI!
+	if(!active_raid_part)
+		var/datum/game_mode/efa_shelter/mode = SSticker?.mode
+		var/datum/efa_shelter/sh = istype(mode) ? mode.shelters_by_ckey[ckey] : null
+		if(sh && length(sh.lockers))
+			var/obj/structure/efa_stash_locker/locker = sh.lockers[1]
+			if(locker && get_dist(src, locker) <= 1)
+				locker.tgui_interact(src)
+				return
+	var/datum/efa_raid_inventory_ui/inv_ui = new(src)
+	inv_ui.tgui_interact(src)
+
+/mob/living/carbon/human/efa_mercenary/verb/efa_verb_open_inventory()
+	set name = "Инвентарь и снаряжение (EFT)"
+	set category = "EFA"
+	efa_open_inventory_ui()
 
 /mob/living/carbon/human/efa_mercenary/proc/describe_item_home_place(obj/item/I)
 	if(I == back)

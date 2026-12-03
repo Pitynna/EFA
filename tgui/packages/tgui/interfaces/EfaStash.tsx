@@ -2,11 +2,20 @@ import { BooleanLike } from 'common/react';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { useBackend } from '../backend';
-import { Box, Button, Flex, NoticeBox, Section, Stack } from '../components';
+import { Box, Button, NoticeBox } from '../components';
 import { Window } from '../layouts';
+import {
+  EFT,
+  eftBadgeStyle,
+  eftCardStyle,
+  eftCategoryColor,
+  eftCategoryLabel,
+  eftPanelStyle,
+} from './efaTheme';
 
 type EfaItem = {
   id: number;
+  raid_loot_index?: number;
   type_id: string;
   name: string;
   category: string;
@@ -31,13 +40,18 @@ type EfaItem = {
   max_durability: number | null;
   durability_label: string | null;
   flea_eligible: BooleanLike;
+  in_raid: BooleanLike;
+  is_raid_loot?: BooleanLike;
   accent_color: string;
   can_equip_back: BooleanLike;
   can_equip_rig: BooleanLike;
+  can_equip_primary: BooleanLike;
+  can_equip_armor: BooleanLike;
   children_count: number;
 };
 
 type EfaStashData = {
+  mode?: 'shelter' | 'raid' | 'equipment';
   locker_name: string;
   loading: BooleanLike;
   load_error: string | null;
@@ -47,79 +61,64 @@ type EfaStashData = {
   stash_width: number;
   stash_height: number;
   stash_version: number;
+  rubles?: number;
   items: EfaItem[];
+  quest_items?: string[];
   last_message: string | null;
   last_error: string | null;
 };
 
-const STASH_CELL = 36;
-const CONTAINER_CELL = 52;
+const CELL_PX = 30;
 
-const canPlacePreview = (
-  existing: EfaItem[],
+const canFitInGrid = (
+  items: EfaItem[],
   gridW: number,
   gridH: number,
   movingId: number,
   tx: number,
   ty: number,
-  w: number,
-  h: number,
+  iw: number,
+  ih: number,
 ): boolean => {
-  if (tx < 0 || ty < 0 || tx + w > gridW || ty + h > gridH) {
+  if (tx < 0 || ty < 0 || tx + iw > gridW || ty + ih > gridH) {
     return false;
   }
-  for (const other of existing) {
-    if (other.id === movingId) {
-      continue;
-    }
-    if (other.grid_x === null || other.grid_y === null) {
-      continue;
-    }
+  for (const other of items) {
+    if (other.id === movingId) continue;
+    if (other.grid_x === null || other.grid_y === null) continue;
     const separated =
-      tx + w <= other.grid_x ||
+      tx + iw <= other.grid_x ||
       other.grid_x + other.w <= tx ||
-      ty + h <= other.grid_y ||
+      ty + ih <= other.grid_y ||
       other.grid_y + other.h <= ty;
-    if (!separated) {
-      return false;
-    }
+    if (!separated) return false;
   }
   return true;
 };
 
-const formatBadge = (item: EfaItem): string | null => {
-  if (item.durability !== null && item.max_durability !== null) {
-    return `${Math.round(item.durability)}/${Math.round(item.max_durability)}`;
-  }
-  if (item.quantity > 1) {
-    return `×${item.quantity}`;
-  }
-  return null;
-};
-
-interface GridViewProps {
+type TacticalGridProps = {
   readonly width: number;
   readonly height: number;
-  readonly cellSize: number;
   readonly items: EfaItem[];
   readonly selectedItem: EfaItem | null;
   readonly placeRotated: boolean;
+  readonly readOnly?: boolean;
   readonly onSelectItem: (item: EfaItem) => void;
   readonly onOpenContainer: (item: EfaItem) => void;
   readonly onPlaceAt: (x: number, y: number) => void;
-}
+};
 
-const GridView = ({
+const TacticalGrid = ({
   width,
   height,
-  cellSize,
   items,
   selectedItem,
   placeRotated,
+  readOnly = false,
   onSelectItem,
   onOpenContainer,
   onPlaceAt,
-}: GridViewProps) => {
+}: TacticalGridProps) => {
   const [hoverCell, setHoverCell] = useState<{ x: number; y: number } | null>(
     null,
   );
@@ -134,10 +133,9 @@ const GridView = ({
       ? selectedItem.base_w
       : selectedItem.base_h
     : 0;
-
   const previewValid =
-    selectedItem && hoverCell
-      ? canPlacePreview(
+    !readOnly && selectedItem && hoverCell
+      ? canFitInGrid(
           items,
           width,
           height,
@@ -149,68 +147,65 @@ const GridView = ({
         )
       : false;
 
-  const getCellFromEvent = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.floor((e.clientX - rect.left) / cellSize);
-    const y = Math.floor((e.clientY - rect.top) / cellSize);
-    if (x < 0 || y < 0 || x >= width || y >= height) {
-      return null;
+  const cells = useMemo(() => {
+    const out: { x: number; y: number }[] = [];
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        out.push({ x, y });
+      }
     }
-    return { x, y };
-  };
+    return out;
+  }, [width, height]);
 
   return (
     <div
       style={{
         position: 'relative',
-        width: `${width * cellSize}px`,
-        height: `${height * cellSize}px`,
-        backgroundColor: '#161a1f',
-        backgroundImage:
-          'linear-gradient(to right, rgba(255,255,255,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.08) 1px, transparent 1px)',
-        backgroundSize: `${cellSize}px ${cellSize}px`,
-        border: '1px solid #3a4654',
-        cursor: selectedItem ? 'crosshair' : 'default',
+        width: `${width * CELL_PX}px`,
+        height: `${height * CELL_PX}px`,
+        backgroundColor: EFT.gridCell,
+        border: `1px solid ${EFT.borderBright}`,
         userSelect: 'none',
       }}
-      onMouseMove={(e) => {
-        if (!selectedItem) {
-          if (hoverCell) {
-            setHoverCell(null);
-          }
-          return;
-        }
-        const cell = getCellFromEvent(e);
-        if (
-          cell &&
-          (!hoverCell || hoverCell.x !== cell.x || hoverCell.y !== cell.y)
-        ) {
-          setHoverCell(cell);
-        }
-      }}
       onMouseLeave={() => setHoverCell(null)}
-      onClick={(e) => {
-        if (!selectedItem) {
-          return;
-        }
-        const cell = getCellFromEvent(e);
-        if (cell) {
-          onPlaceAt(cell.x, cell.y);
-        }
-      }}
     >
-      {selectedItem && hoverCell && (
+      {cells.map((cell) => (
+        <div
+          key={`${cell.x}-${cell.y}`}
+          onMouseEnter={() => setHoverCell(cell)}
+          onClick={() => {
+            if (!readOnly && selectedItem) {
+              onPlaceAt(cell.x, cell.y);
+            }
+          }}
+          style={{
+            position: 'absolute',
+            left: `${cell.x * CELL_PX}px`,
+            top: `${cell.y * CELL_PX}px`,
+            width: `${CELL_PX}px`,
+            height: `${CELL_PX}px`,
+            boxSizing: 'border-box',
+            borderRight: `1px solid ${EFT.gridLine}`,
+            borderBottom: `1px solid ${EFT.gridLine}`,
+            cursor: !readOnly && selectedItem ? 'crosshair' : 'default',
+          }}
+        />
+      ))}
+
+      {!readOnly && selectedItem && hoverCell && (
         <div
           style={{
             position: 'absolute',
-            left: `${hoverCell.x * cellSize}px`,
-            top: `${hoverCell.y * cellSize}px`,
-            width: `${Math.min(previewW, width - hoverCell.x) * cellSize}px`,
-            height: `${Math.min(previewH, height - hoverCell.y) * cellSize}px`,
+            left: `${hoverCell.x * CELL_PX}px`,
+            top: `${hoverCell.y * CELL_PX}px`,
+            width: `${previewW * CELL_PX}px`,
+            height: `${previewH * CELL_PX}px`,
             backgroundColor: previewValid
-              ? 'rgba(72, 187, 120, 0.28)'
-              : 'rgba(245, 101, 101, 0.32)',
-            border: previewValid ? '2px dashed #68d391' : '2px dashed #fc8181',
+              ? 'rgba(93, 141, 97, 0.30)'
+              : 'rgba(201, 83, 83, 0.30)',
+            border: previewValid
+              ? `1px dashed ${EFT.olive}`
+              : `1px dashed ${EFT.danger}`,
             pointerEvents: 'none',
             zIndex: 5,
             boxSizing: 'border-box',
@@ -219,15 +214,20 @@ const GridView = ({
       )}
 
       {items.map((item) => {
-        if (item.grid_x === null || item.grid_y === null) {
-          return null;
-        }
+        if (item.grid_x === null || item.grid_y === null) return null;
         const isSelected = selectedItem?.id === item.id;
-        const badge = formatBadge(item);
+        const accent = eftCategoryColor(item.category);
+        const durPct =
+          item.durability !== null && item.max_durability
+            ? Math.max(
+                0,
+                Math.min(100, (item.durability / item.max_durability) * 100),
+              )
+            : null;
         return (
           <div
             key={item.id}
-            title={`${item.name} (#${item.id}, ${item.w}×${item.h})`}
+            title={`${item.name} (${item.w}×${item.h})`}
             onClick={(e) => {
               e.stopPropagation();
               onSelectItem(item);
@@ -240,35 +240,32 @@ const GridView = ({
             }}
             style={{
               position: 'absolute',
-              left: `${item.grid_x * cellSize + 1}px`,
-              top: `${item.grid_y * cellSize + 1}px`,
-              width: `${item.w * cellSize - 2}px`,
-              height: `${item.h * cellSize - 2}px`,
-              backgroundColor: item.accent_color || '#4a6572',
+              left: `${item.grid_x * CELL_PX + 1}px`,
+              top: `${item.grid_y * CELL_PX + 1}px`,
+              width: `${item.w * CELL_PX - 2}px`,
+              height: `${item.h * CELL_PX - 2}px`,
+              backgroundColor: isSelected ? '#283446' : '#18202b',
               border: isSelected
-                ? '2px solid #f6e05e'
-                : '1px solid rgba(255,255,255,0.35)',
-              borderRadius: '3px',
-              padding: '3px 4px',
+                ? `1px solid ${EFT.gold}`
+                : `1px solid ${EFT.borderBright}`,
+              borderTop: `2px solid ${accent}`,
               boxSizing: 'border-box',
+              padding: '2px 4px',
               overflow: 'hidden',
               cursor: 'pointer',
               zIndex: isSelected ? 4 : 2,
               display: 'flex',
               flexDirection: 'column',
               justifyContent: 'space-between',
-              boxShadow: isSelected
-                ? '0 0 8px rgba(246, 224, 94, 0.55)'
-                : 'inset 0 0 0 1px rgba(0,0,0,0.25)',
             }}
           >
             <div
               style={{
-                fontSize: cellSize >= 48 ? '11px' : '10px',
-                fontWeight: 700,
-                lineHeight: 1.15,
-                color: '#ffffff',
-                textShadow: '0 1px 2px rgba(0,0,0,0.8)',
+                fontSize: '10px',
+                fontWeight: 600,
+                lineHeight: '11px',
+                color: EFT.text,
+                whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
               }}
@@ -280,26 +277,23 @@ const GridView = ({
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                fontSize: '10px',
-                color: '#e2e8f0',
-                textShadow: '0 1px 1px rgba(0,0,0,0.85)',
+                fontSize: '9px',
+                color: EFT.textMuted,
               }}
             >
               <span>
-                {item.is_container
-                  ? `Внутри: ${item.children_count}`
-                  : `#${item.id}`}
+                {item.quantity > 1
+                  ? `×${item.quantity}`
+                  : item.is_container
+                    ? `${item.children_count} шт`
+                    : eftCategoryLabel(item.category)}
               </span>
-              {badge && (
-                <span
-                  style={{
-                    backgroundColor: 'rgba(0,0,0,0.45)',
-                    padding: '0 3px',
-                    borderRadius: '2px',
-                    fontWeight: 700,
-                  }}
-                >
-                  {badge}
+              {!!item.flea_eligible && (
+                <span style={{ color: EFT.gold, fontWeight: 700 }}>★</span>
+              )}
+              {durPct !== null && (
+                <span style={{ color: EFT.text }}>
+                  {Math.round(item.durability || 0)}
                 </span>
               )}
             </div>
@@ -313,83 +307,102 @@ const GridView = ({
 export const EfaStash = () => {
   const { act, data } = useBackend<EfaStashData>();
   const {
-    locker_name,
+    mode = 'shelter',
+    locker_name = 'Схрон и снаряжение',
     loading,
     load_error,
     busy,
-    mercenary_name,
-    stash_width,
-    stash_height,
-    stash_version,
+    mercenary_name = 'Наёмник',
+    stash_width = 12,
+    stash_height = 50,
+    rubles = 0,
     items = [],
-    last_message,
+    quest_items = [],
     last_error,
   } = data;
 
+  const isShelter = mode === 'shelter';
+  const isRaid = mode === 'raid';
+
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [openContainerId, setOpenContainerId] = useState<number | null>(null);
   const [placeRotated, setPlaceRotated] = useState<boolean>(false);
+  const [openContainerId, setOpenContainerId] = useState<number | null>(null);
 
-  const itemsById = useMemo(() => {
-    const map: Record<number, EfaItem> = {};
-    for (const item of items) {
-      map[item.id] = item;
-    }
-    return map;
-  }, [items]);
+  const selectedItem = useMemo(
+    () => items.find((i) => i.id === selectedId) || null,
+    [items, selectedId],
+  );
 
-  const selectedItem =
-    selectedId !== null ? itemsById[selectedId] || null : null;
-  const openContainer =
-    openContainerId !== null ? itemsById[openContainerId] || null : null;
+  const primaryItem = useMemo(
+    () =>
+      items.find(
+        (i) => i.location_kind === 'equipped' && i.equip_slot === 'primary',
+      ) || null,
+    [items],
+  );
+  const armorItem = useMemo(
+    () =>
+      items.find(
+        (i) => i.location_kind === 'equipped' && i.equip_slot === 'armor',
+      ) || null,
+    [items],
+  );
+  const rigItem = useMemo(
+    () =>
+      items.find(
+        (i) => i.location_kind === 'equipped' && i.equip_slot === 'rig',
+      ) || null,
+    [items],
+  );
+  const backItem = useMemo(
+    () =>
+      items.find(
+        (i) => i.location_kind === 'equipped' && i.equip_slot === 'back',
+      ) || null,
+    [items],
+  );
+  const secureItem = useMemo(
+    () =>
+      items.find(
+        (i) => i.location_kind === 'equipped' && i.equip_slot === 'secure',
+      ) || null,
+    [items],
+  );
+
+  const openContainer = useMemo(() => {
+    const explicit = items.find((i) => i.id === openContainerId);
+    if (explicit) return explicit;
+    return backItem || rigItem || secureItem || null;
+  }, [items, openContainerId, backItem, rigItem, secureItem]);
 
   const stashItems = useMemo(
-    () => items.filter((item) => item.location_kind === 'stash'),
+    () => items.filter((i) => i.location_kind === 'stash'),
     [items],
   );
 
-  const equippedBack = useMemo(
+  const openContainerItems = useMemo(
     () =>
-      items.find(
-        (item) =>
-          item.location_kind === 'equipped' && item.equip_slot === 'back',
-      ) || null,
-    [items],
+      openContainer
+        ? items.filter(
+            (i) =>
+              i.location_kind === 'container' &&
+              i.parent_item_id === openContainer.id,
+          )
+        : [],
+    [items, openContainer],
   );
 
-  const equippedRig = useMemo(
-    () =>
-      items.find(
-        (item) =>
-          item.location_kind === 'equipped' && item.equip_slot === 'rig',
-      ) || null,
-    [items],
-  );
-
-  const equippedSecure = useMemo(
-    () =>
-      items.find(
-        (item) =>
-          item.location_kind === 'equipped' && item.equip_slot === 'secure',
-      ) || null,
-    [items],
-  );
-
-  const openContainerChildren = useMemo(() => {
-    if (!openContainer) {
-      return [];
+  useEffect(() => {
+    if (selectedId !== null && !items.some((i) => i.id === selectedId)) {
+      setSelectedId(null);
     }
-    return items.filter(
-      (item) =>
-        item.location_kind === 'container' &&
-        item.parent_item_id === openContainer.id,
-    );
-  }, [items, openContainer]);
+  }, [items, selectedId]);
 
-  // Press R to toggle placement orientation when an item is selected.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'r' || e.key === 'R' || e.key === 'к' || e.key === 'К') {
+        e.preventDefault();
+        e.stopPropagation();
         if (selectedItem) {
           setPlaceRotated((prev) => !prev);
         }
@@ -397,465 +410,684 @@ export const EfaStash = () => {
         setSelectedId(null);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [selectedItem]);
 
-  const selectItem = (item: EfaItem) => {
+  const handleSelectItem = (item: EfaItem) => {
+    if (selectedId === item.id) {
+      setSelectedId(null);
+      return;
+    }
     setSelectedId(item.id);
     setPlaceRotated(!!item.rotated);
   };
 
-  const openContainerItem = (item: EfaItem) => {
-    if (item.is_container) {
-      setOpenContainerId(item.id);
-    }
-  };
-
   const renderEquipSlot = (
-    slotTitle: string,
-    slotKey: 'back' | 'rig' | 'secure',
+    label: string,
+    slotKey: string,
     item: EfaItem | null,
+    canDropSelected: boolean,
   ) => {
-    const isSelected = !!item && selectedItem?.id === item.id;
-    const canEquipSelected =
-      !item &&
-      !!selectedItem &&
-      ((slotKey === 'back' && !!selectedItem.can_equip_back) ||
-        (slotKey === 'rig' && !!selectedItem.can_equip_rig));
-
+    const isSel = item && selectedId === item.id;
     return (
-      <Box
-        p={1}
-        mb={1}
-        style={{
-          backgroundColor: isSelected ? '#2b3947' : '#1b2028',
-          border: isSelected ? '1px solid #f6e05e' : '1px solid #35414f',
-          borderRadius: '4px',
-        }}
+      <div
+        style={eftCardStyle(
+          !!isSel,
+          item ? eftCategoryColor(item.category) : EFT.border,
+          { marginBottom: '7px' },
+        )}
       >
-        <Flex justify="space-between" align="center" mb={0.5}>
-          <Box bold color="#a0aec0" fontSize="12px">
-            {slotTitle}
-          </Box>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: '4px',
+          }}
+        >
+          <span
+            style={{
+              fontSize: '10px',
+              fontWeight: 700,
+              letterSpacing: '0.6px',
+              color: EFT.gold,
+              textTransform: 'uppercase',
+            }}
+          >
+            {label}
+          </span>
           {item && (
-            <Box color="#718096" fontSize="11px">
-              #{item.id} · {item.base_w}×{item.base_h}
-            </Box>
+            <span style={{ fontSize: '10px', color: EFT.textMuted }}>
+              {item.w}×{item.h}
+            </span>
           )}
-        </Flex>
+        </div>
+
         {item ? (
-          <Stack vertical>
-            <Stack.Item>
-              <Box
-                bold
-                color="#ffffff"
-                style={{ cursor: 'pointer' }}
-                onClick={() => selectItem(item)}
-              >
-                {item.name}
-                {item.is_container ? ` (внутри: ${item.children_count})` : ''}
-              </Box>
-            </Stack.Item>
-            <Stack.Item>
-              <Flex gap={0.5}>
+          <div>
+            <div
+              style={{
+                fontSize: '12px',
+                fontWeight: 600,
+                color: EFT.text,
+                marginBottom: '6px',
+              }}
+            >
+              {item.name}
+              {!!item.is_container && (
+                <span
+                  style={{
+                    color: EFT.textMuted,
+                    fontSize: '11px',
+                    marginLeft: '6px',
+                  }}
+                >
+                  ({item.children_count} шт.)
+                </span>
+              )}
+            </div>
+            <div>
+              {!!item.is_container && (
                 <Button
-                  content="Выбрать"
-                  selected={isSelected}
-                  onClick={() => selectItem(item)}
+                  content={
+                    openContainer?.id === item.id ? 'Открыт' : 'Открыть сетку'
+                  }
+                  selected={openContainer?.id === item.id}
+                  mr={0.5}
+                  onClick={() => setOpenContainerId(item.id)}
                 />
-                {!!item.is_container && (
+              )}
+              {isShelter && !item.locked_to_slot && (
+                <>
                   <Button
-                    content="Открыть"
-                    selected={openContainer?.id === item.id}
-                    onClick={() => openContainerItem(item)}
+                    content="Выбрать"
+                    selected={!!isSel}
+                    mr={0.5}
+                    onClick={() => handleSelectItem(item)}
                   />
-                )}
-                {!item.locked_to_slot && (
                   <Button
-                    content="В шкаф"
+                    content="В схрон"
                     disabled={!!busy}
-                    onClick={() =>
-                      act('move_to_stash', { item_id: item.id, auto: 1 })
-                    }
+                    onClick={() => {
+                      act('move_to_stash', { item_id: item.id, auto: 1 });
+                      setSelectedId(null);
+                    }}
                   />
-                )}
-              </Flex>
-            </Stack.Item>
-          </Stack>
+                </>
+              )}
+            </div>
+          </div>
         ) : (
-          <Flex justify="space-between" align="center">
-            <Box color="#718096" fontSize="12px">
-              Слот пуст
-            </Box>
-            {canEquipSelected && selectedItem && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <span style={{ fontSize: '11px', color: EFT.textDim }}>
+              Слот свободен
+            </span>
+            {isShelter && canDropSelected && selectedItem && (
               <Button
-                content="Надеть выбранный"
+                content="Надеть / Взять"
                 color="good"
                 disabled={!!busy}
-                onClick={() =>
+                onClick={() => {
                   act('equip_item', {
                     item_id: selectedItem.id,
                     slot: slotKey,
-                  })
-                }
+                  });
+                  setSelectedId(null);
+                }}
               />
             )}
-          </Flex>
+          </div>
         )}
-      </Box>
+      </div>
     );
   };
 
-  const renderBody = () => {
-    if (loading) {
-      return (
-        <Section fill>
-          <Box p={3} textAlign="center" fontSize="16px">
-            Загрузка схрона…
-          </Box>
-        </Section>
-      );
-    }
+  const windowW = isShelter ? 940 : 760;
+  const windowH = isShelter ? 700 : 620;
 
-    if (load_error) {
-      return (
-        <Section fill title="Ошибка загрузки схрона">
-          <NoticeBox danger>{load_error}</NoticeBox>
-          <Box mb={2} color="#cbd5e0">
-            Сохранённые вещи остаются на месте. Проверьте доступность базы
-            данных и повторите попытку.
-          </Box>
-          <Button
-            content="Попробовать ещё раз"
-            color="good"
-            onClick={() => act('retry_load')}
-          />
-        </Section>
-      );
-    }
-
-    const containerParent =
-      openContainer && openContainer.parent_item_id
-        ? itemsById[openContainer.parent_item_id] || null
-        : null;
-
-    return (
-      <Stack vertical fill>
-        {(last_error || last_message) && (
-          <Stack.Item>
-            {last_error ? (
-              <NoticeBox danger>
-                <Flex justify="space-between" align="center">
-                  <span>{last_error}</span>
-                  <Button
-                    icon="times"
-                    compact
-                    onClick={() => act('clear_notice')}
-                  />
-                </Flex>
-              </NoticeBox>
-            ) : (
-              <NoticeBox success>
-                <Flex justify="space-between" align="center">
-                  <span>{last_message}</span>
-                  <Button
-                    icon="times"
-                    compact
-                    onClick={() => act('clear_notice')}
-                  />
-                </Flex>
-              </NoticeBox>
-            )}
-          </Stack.Item>
+  return (
+    <Window
+      title={isShelter ? `EFA · ${locker_name}` : `EFA · ${locker_name}`}
+      width={windowW}
+      height={windowH}
+    >
+      <Window.Content
+        scrollable
+        style={{ backgroundColor: EFT.bg, color: EFT.text, padding: '10px' }}
+      >
+        {!!loading && (
+          <NoticeBox>Загрузка снаряжения и схрона из базы данных…</NoticeBox>
         )}
 
-        <Stack.Item>
-          <Section
-            title={
-              selectedItem
-                ? `Выбран: ${selectedItem.name} (#${selectedItem.id})`
-                : 'Управление предметом'
-            }
-            buttons={
-              selectedItem && (
+        {load_error && (
+          <div style={eftPanelStyle({ marginBottom: '10px' })}>
+            <NoticeBox danger>{load_error}</NoticeBox>
+            <Button
+              content="Попробовать ещё раз"
+              onClick={() => act('retry_load')}
+            />
+          </div>
+        )}
+
+        {last_error && (
+          <div style={{ marginBottom: '8px' }}>
+            <NoticeBox danger>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                }}
+              >
+                <span>{last_error}</span>
                 <Button
-                  content="Снять выделение"
-                  onClick={() => setSelectedId(null)}
+                  icon="times"
+                  color="transparent"
+                  onClick={() => act('clear_notice')}
                 />
-              )
-            }
+              </div>
+            </NoticeBox>
+          </div>
+        )}
+
+        {/* Top Tactical Header */}
+        <div
+          style={eftPanelStyle({
+            marginBottom: '10px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          })}
+        >
+          <div>
+            <span
+              style={{
+                fontSize: '14px',
+                fontWeight: 700,
+                color: EFT.text,
+                marginRight: '10px',
+              }}
+            >
+              {mercenary_name}
+            </span>
+            <span
+              style={eftBadgeStyle(
+                isRaid ? EFT.olive : EFT.gold,
+                isRaid ? EFT.oliveBg : EFT.goldBg,
+              )}
+            >
+              {isRaid ? 'В РЕЙДЕ' : 'УБЕЖИЩЕ'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            <span
+              style={{
+                fontSize: '13px',
+                fontWeight: 700,
+                color: EFT.gold,
+                marginRight: '10px',
+              }}
+            >
+              {rubles.toLocaleString('ru-RU')} ₽
+            </span>
+            {isShelter && (
+              <Button
+                content="Обновить"
+                disabled={!!busy}
+                onClick={() => act('retry_load')}
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Selected Item Action Bar */}
+        {selectedItem && (
+          <div
+            style={eftPanelStyle({
+              marginBottom: '10px',
+              borderColor: EFT.gold,
+            })}
           >
-            {selectedItem ? (
-              <Stack vertical>
-                <Stack.Item>
-                  <Flex gap={1} wrap align="center">
-                    <Box color="#cbd5e0" fontSize="12px">
-                      Размер:{' '}
-                      <b>
-                        {selectedItem.w}×{selectedItem.h}
-                      </b>
-                      {selectedItem.rotated ? ' (повёрнут)' : ''}
-                    </Box>
-                    {selectedItem.durability !== null &&
-                      selectedItem.max_durability !== null && (
-                        <Box color="#feb2b2" fontSize="12px">
-                          {selectedItem.durability_label || 'Состояние'}:{' '}
-                          <b>
-                            {Math.round(selectedItem.durability)} /{' '}
-                            {Math.round(selectedItem.max_durability)}
-                          </b>
-                        </Box>
-                      )}
-                    {selectedItem.quantity > 1 && (
-                      <Box color="#bee3f8" fontSize="12px">
-                        Кол-во: <b>{selectedItem.quantity}</b>
-                      </Box>
-                    )}
-                    <Box
-                      color={selectedItem.flea_eligible ? '#9ae6b4' : '#a0aec0'}
-                      fontSize="12px"
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '6px',
+              }}
+            >
+              <div>
+                <span
+                  style={{
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    color: EFT.gold,
+                    marginRight: '10px',
+                  }}
+                >
+                  {selectedItem.name}
+                </span>
+                <span
+                  style={eftBadgeStyle(
+                    eftCategoryColor(selectedItem.category),
+                    '#19202a',
+                  )}
+                >
+                  {eftCategoryLabel(selectedItem.category)}
+                </span>
+                <span
+                  style={{
+                    fontSize: '11px',
+                    color: EFT.textMuted,
+                    marginRight: '12px',
+                  }}
+                >
+                  Размер: {selectedItem.base_w}×{selectedItem.base_h}
+                  {placeRotated ? ' (повёрнут)' : ''}
+                </span>
+                {selectedItem.durability !== null &&
+                  selectedItem.max_durability !== null && (
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        color: EFT.text,
+                        marginRight: '12px',
+                      }}
                     >
-                      {selectedItem.flea_eligible
-                        ? 'Найден в рейде (барахолка)'
-                        : 'Без барахолки'}
-                    </Box>
-                    <Box color="#a0aec0" fontSize="12px">
-                      При переносе:{' '}
+                      {selectedItem.durability_label || 'Прочность'}:{' '}
                       <b>
-                        {placeRotated
-                          ? `${selectedItem.base_h}×${selectedItem.base_w} (повёрнут)`
-                          : `${selectedItem.base_w}×${selectedItem.base_h}`}
+                        {Math.round(selectedItem.durability)} /{' '}
+                        {Math.round(selectedItem.max_durability)}
                       </b>
-                    </Box>
-                  </Flex>
-                </Stack.Item>
-                <Stack.Item>
-                  <Flex gap={0.5} wrap>
-                    <Button
-                      content="Повернуть при переносе (R)"
-                      selected={placeRotated}
-                      onClick={() => setPlaceRotated((prev) => !prev)}
-                    />
-                    {selectedItem.location_kind !== 'equipped' && (
+                    </span>
+                  )}
+                <span
+                  style={{
+                    fontSize: '11px',
+                    color: selectedItem.flea_eligible ? EFT.gold : EFT.textDim,
+                  }}
+                >
+                  {selectedItem.flea_eligible
+                    ? '★ Допущено на барахолку'
+                    : 'Без права барахолки'}
+                </span>
+              </div>
+              <Button
+                content="Отмена (Esc)"
+                onClick={() => setSelectedId(null)}
+              />
+            </div>
+
+            <div>
+              {isShelter && (
+                <>
+                  <Button
+                    content="Повернуть (R)"
+                    selected={placeRotated}
+                    mr={0.5}
+                    onClick={() => setPlaceRotated((p) => !p)}
+                  />
+                  {selectedItem.location_kind !== 'equipped' &&
+                    selectedItem.base_w !== selectedItem.base_h && (
                       <Button
                         content="Повернуть на месте"
+                        mr={0.5}
                         disabled={!!busy}
                         onClick={() =>
                           act('rotate_item', { item_id: selectedItem.id })
                         }
                       />
                     )}
-                    {!!selectedItem.is_container && (
+                  {!!selectedItem.can_equip_primary &&
+                    selectedItem.equip_slot !== 'primary' && (
                       <Button
-                        content="Открыть контейнер"
-                        selected={openContainer?.id === selectedItem.id}
-                        onClick={() => openContainerItem(selectedItem)}
+                        content="Взять в руки (Основное)"
+                        color="good"
+                        mr={0.5}
+                        disabled={!!busy}
+                        onClick={() => {
+                          act('equip_item', {
+                            item_id: selectedItem.id,
+                            slot: 'primary',
+                          });
+                          setSelectedId(null);
+                        }}
                       />
                     )}
-                    {!!selectedItem.can_equip_back &&
-                      !(
-                        selectedItem.location_kind === 'equipped' &&
-                        selectedItem.equip_slot === 'back'
-                      ) && (
-                        <Button
-                          content="Надеть на спину"
-                          disabled={!!busy}
-                          onClick={() =>
-                            act('equip_item', {
-                              item_id: selectedItem.id,
-                              slot: 'back',
-                            })
-                          }
-                        />
-                      )}
-                    {!!selectedItem.can_equip_rig &&
-                      !(
-                        selectedItem.location_kind === 'equipped' &&
-                        selectedItem.equip_slot === 'rig'
-                      ) && (
-                        <Button
-                          content="Надеть разгрузку"
-                          disabled={!!busy}
-                          onClick={() =>
-                            act('equip_item', {
-                              item_id: selectedItem.id,
-                              slot: 'rig',
-                            })
-                          }
-                        />
-                      )}
-                    {selectedItem.location_kind !== 'stash' &&
-                      !selectedItem.locked_to_slot && (
-                        <Button
-                          content="В шкаф (авто)"
-                          disabled={!!busy}
-                          onClick={() =>
-                            act('move_to_stash', {
-                              item_id: selectedItem.id,
-                              auto: 1,
-                            })
-                          }
-                        />
-                      )}
-                    {openContainer && openContainer.id !== selectedItem.id && (
+                  {!!selectedItem.can_equip_armor &&
+                    selectedItem.equip_slot !== 'armor' && (
                       <Button
-                        content={`В «${openContainer.name}» (авто)`}
+                        content="Надеть бронежилет"
+                        color="good"
+                        mr={0.5}
                         disabled={!!busy}
-                        onClick={() =>
+                        onClick={() => {
+                          act('equip_item', {
+                            item_id: selectedItem.id,
+                            slot: 'armor',
+                          });
+                          setSelectedId(null);
+                        }}
+                      />
+                    )}
+                  {!!selectedItem.can_equip_back &&
+                    selectedItem.equip_slot !== 'back' && (
+                      <Button
+                        content="Надеть рюкзак"
+                        color="good"
+                        mr={0.5}
+                        disabled={!!busy}
+                        onClick={() => {
+                          act('equip_item', {
+                            item_id: selectedItem.id,
+                            slot: 'back',
+                          });
+                          setSelectedId(null);
+                        }}
+                      />
+                    )}
+                  {!!selectedItem.can_equip_rig &&
+                    selectedItem.equip_slot !== 'rig' && (
+                      <Button
+                        content="Надеть разгрузку"
+                        color="good"
+                        mr={0.5}
+                        disabled={!!busy}
+                        onClick={() => {
+                          act('equip_item', {
+                            item_id: selectedItem.id,
+                            slot: 'rig',
+                          });
+                          setSelectedId(null);
+                        }}
+                      />
+                    )}
+                  {!!selectedItem.is_container && (
+                    <Button
+                      content="Открыть содержимое"
+                      mr={0.5}
+                      onClick={() => setOpenContainerId(selectedItem.id)}
+                    />
+                  )}
+                </>
+              )}
+
+              {isRaid &&
+                !!selectedItem.is_raid_loot &&
+                selectedItem.raid_loot_index && (
+                  <>
+                    {backItem && (
+                      <Button
+                        content="В рюкзак"
+                        mr={0.5}
+                        onClick={() => {
+                          act('move_raid_loot_slot', {
+                            raid_loot_index: selectedItem.raid_loot_index,
+                            target_slot: 'back',
+                          });
+                          setSelectedId(null);
+                        }}
+                      />
+                    )}
+                    {rigItem && (
+                      <Button
+                        content="В разгрузку"
+                        mr={0.5}
+                        onClick={() => {
+                          act('move_raid_loot_slot', {
+                            raid_loot_index: selectedItem.raid_loot_index,
+                            target_slot: 'rig',
+                          });
+                          setSelectedId(null);
+                        }}
+                      />
+                    )}
+                    {secureItem && (
+                      <Button
+                        content="В подсумок 2×2"
+                        color="good"
+                        mr={0.5}
+                        onClick={() => {
+                          act('move_raid_loot_slot', {
+                            raid_loot_index: selectedItem.raid_loot_index,
+                            target_slot: 'secure',
+                          });
+                          setSelectedId(null);
+                        }}
+                      />
+                    )}
+                    <Button
+                      content="Выбросить на землю"
+                      color="bad"
+                      onClick={() => {
+                        act('drop_raid_loot', {
+                          raid_loot_index: selectedItem.raid_loot_index,
+                        });
+                        setSelectedId(null);
+                      }}
+                    />
+                  </>
+                )}
+            </div>
+          </div>
+        )}
+
+        {/* Main Two-Column EFT Layout */}
+        <div style={{ display: 'flex', alignItems: 'flex-start' }}>
+          {/* LEFT COLUMN: EFT Equipment Paperdoll + Opened Container Grid */}
+          <div style={{ width: '320px', flexShrink: 0, marginRight: '12px' }}>
+            <div style={eftPanelStyle({ marginBottom: '10px' })}>
+              <div
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  letterSpacing: '0.8px',
+                  color: EFT.textMuted,
+                  textTransform: 'uppercase',
+                  marginBottom: '8px',
+                  borderBottom: `1px solid ${EFT.border}`,
+                  paddingBottom: '5px',
+                }}
+              >
+                Экипировка наёмника
+              </div>
+
+              {renderEquipSlot(
+                'Основное оружие (В руках)',
+                'primary',
+                primaryItem,
+                !!selectedItem?.can_equip_primary,
+              )}
+              {renderEquipSlot(
+                'Бронежилет',
+                'armor',
+                armorItem,
+                !!selectedItem?.can_equip_armor,
+              )}
+              {renderEquipSlot(
+                'Разгрузка',
+                'rig',
+                rigItem,
+                !!selectedItem?.can_equip_rig,
+              )}
+              {renderEquipSlot(
+                'Рюкзак',
+                'back',
+                backItem,
+                !!selectedItem?.can_equip_back,
+              )}
+              {renderEquipSlot(
+                'Защищённый контейнер (2×2)',
+                'secure',
+                secureItem,
+                false,
+              )}
+            </div>
+
+            {isRaid && (
+              <div style={eftPanelStyle()}>
+                <div
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 700,
+                    letterSpacing: '0.8px',
+                    color: EFT.gold,
+                    textTransform: 'uppercase',
+                    marginBottom: '6px',
+                  }}
+                >
+                  Квестовый инвентарь рейда
+                </div>
+                {quest_items.length === 0 ? (
+                  <Box fontSize="11px" color={EFT.textDim}>
+                    Квестовых предметов пока нет.
+                  </Box>
+                ) : (
+                  quest_items.map((qn, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        fontSize: '12px',
+                        color: EFT.text,
+                        padding: '3px 0',
+                      }}
+                    >
+                      • {qn}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* RIGHT COLUMN: In Shelter -> Container + Unified Stash; In Raid -> Active Container Grids */}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {openContainer && (
+              <div style={eftPanelStyle({ marginBottom: '10px' })}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '8px',
+                    borderBottom: `1px solid ${EFT.border}`,
+                    paddingBottom: '5px',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      color: EFT.gold,
+                    }}
+                  >
+                    {openContainer.name} ({openContainer.inner_w}×
+                    {openContainer.inner_h})
+                  </span>
+                  {isShelter &&
+                    selectedItem &&
+                    selectedItem.id !== openContainer.id && (
+                      <Button
+                        content="Положить сюда"
+                        color="good"
+                        disabled={!!busy}
+                        onClick={() => {
                           act('move_to_container', {
                             item_id: selectedItem.id,
                             parent_item_id: openContainer.id,
                             auto: 1,
-                          })
-                        }
+                          });
+                          setSelectedId(null);
+                        }}
                       />
                     )}
-                  </Flex>
-                </Stack.Item>
-                <Stack.Item>
-                  <Box color="#9ae6b4" fontSize="11px">
-                    Нажмите на любую свободную клетку в схроне или в открытом
-                    контейнере, чтобы положить предмет точно туда. Клавиша R
-                    меняет поворот.
-                  </Box>
-                </Stack.Item>
-              </Stack>
-            ) : (
-              <Box color="#a0aec0" fontSize="12px">
-                Нажмите на любой предмет в экипировке, контейнере или схроне,
-                чтобы выбрать и перенести его. Двойной клик по рюкзаку или
-                разгрузке открывает их содержимое.
-              </Box>
-            )}
-          </Section>
-        </Stack.Item>
+                </div>
 
-        <Stack.Item grow>
-          <Stack fill>
-            <Stack.Item width="340px">
-              <Stack vertical fill>
-                <Stack.Item>
-                  <Section title={`Наёмник: ${mercenary_name}`}>
-                    {renderEquipSlot('Спина (Рюкзак)', 'back', equippedBack)}
-                    {renderEquipSlot('Разгрузка', 'rig', equippedRig)}
-                    {renderEquipSlot(
-                      'Защищённый контейнер (2×2)',
-                      'secure',
-                      equippedSecure,
-                    )}
-                  </Section>
-                </Stack.Item>
-                <Stack.Item grow>
-                  <Section
-                    fill
-                    scrollable
-                    title={
-                      openContainer
-                        ? `${openContainer.name} (${openContainer.inner_w}×${openContainer.inner_h})`
-                        : 'Содержимое контейнера'
-                    }
-                    buttons={
-                      openContainer && (
-                        <>
-                          {containerParent && (
-                            <Button
-                              content="Уровень выше"
-                              onClick={() =>
-                                setOpenContainerId(containerParent.id)
-                              }
-                            />
-                          )}
-                          <Button
-                            content="Закрыть"
-                            onClick={() => setOpenContainerId(null)}
-                          />
-                        </>
-                      )
-                    }
-                  >
-                    {openContainer ? (
-                      <Box>
-                        <GridView
-                          width={openContainer.inner_w}
-                          height={openContainer.inner_h}
-                          cellSize={CONTAINER_CELL}
-                          items={openContainerChildren}
-                          selectedItem={selectedItem}
-                          placeRotated={placeRotated}
-                          onSelectItem={selectItem}
-                          onOpenContainer={openContainerItem}
-                          onPlaceAt={(x, y) => {
-                            if (!selectedItem || busy) {
-                              return;
-                            }
-                            act('move_to_container', {
-                              item_id: selectedItem.id,
-                              parent_item_id: openContainer.id,
-                              x,
-                              y,
-                              rotated: placeRotated ? 1 : 0,
-                            });
-                          }}
-                        />
-                      </Box>
-                    ) : (
-                      <Box color="#718096" fontSize="12px">
-                        Откройте рюкзак или разгрузку кнопкой «Открыть» (или
-                        двойным кликом), чтобы увидеть их сетку и вложенные
-                        предметы.
-                      </Box>
-                    )}
-                  </Section>
-                </Stack.Item>
-              </Stack>
-            </Stack.Item>
-
-            <Stack.Item grow>
-              <Section
-                fill
-                scrollable
-                title={`Единый схрон (${stash_width}×${stash_height}) · v${stash_version}`}
-                buttons={
-                  <Button
-                    content="Синхронизировать"
-                    disabled={!!busy}
-                    onClick={() => act('retry_load')}
-                  />
-                }
-              >
-                <GridView
-                  width={stash_width}
-                  height={stash_height}
-                  cellSize={STASH_CELL}
-                  items={stashItems}
+                <TacticalGrid
+                  width={openContainer.inner_w}
+                  height={openContainer.inner_h}
+                  items={openContainerItems}
                   selectedItem={selectedItem}
                   placeRotated={placeRotated}
-                  onSelectItem={selectItem}
-                  onOpenContainer={openContainerItem}
+                  readOnly={!isShelter}
+                  onSelectItem={handleSelectItem}
+                  onOpenContainer={(it) => setOpenContainerId(it.id)}
                   onPlaceAt={(x, y) => {
-                    if (!selectedItem || busy) {
-                      return;
-                    }
-                    act('move_to_stash', {
+                    if (!selectedItem || !openContainer || !isShelter) return;
+                    act('move_to_container', {
                       item_id: selectedItem.id,
+                      parent_item_id: openContainer.id,
                       x,
                       y,
                       rotated: placeRotated ? 1 : 0,
                     });
+                    setSelectedId(null);
                   }}
                 />
-              </Section>
-            </Stack.Item>
-          </Stack>
-        </Stack.Item>
-      </Stack>
-    );
-  };
+              </div>
+            )}
 
-  return (
-    <Window title={`EFA · ${locker_name || 'Схрон'}`} width={920} height={680}>
-      <Window.Content>{renderBody()}</Window.Content>
+            {isShelter && (
+              <div style={eftPanelStyle()}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '8px',
+                    borderBottom: `1px solid ${EFT.border}`,
+                    paddingBottom: '5px',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      letterSpacing: '0.8px',
+                      color: EFT.textMuted,
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    Единый схрон ({stash_width}×{stash_height})
+                  </span>
+                  <span style={{ fontSize: '10px', color: EFT.textDim }}>
+                    Клик — выбрать · R — повернуть · 2×клик — открыть контейнер
+                  </span>
+                </div>
+
+                <div style={{ maxHeight: '390px', overflowY: 'auto' }}>
+                  <TacticalGrid
+                    width={stash_width}
+                    height={Math.min(stash_height, 26)}
+                    items={stashItems}
+                    selectedItem={selectedItem}
+                    placeRotated={placeRotated}
+                    onSelectItem={handleSelectItem}
+                    onOpenContainer={(it) => setOpenContainerId(it.id)}
+                    onPlaceAt={(x, y) => {
+                      if (!selectedItem) return;
+                      act('move_to_stash', {
+                        item_id: selectedItem.id,
+                        x,
+                        y,
+                        rotated: placeRotated ? 1 : 0,
+                      });
+                      setSelectedId(null);
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </Window.Content>
     </Window>
   );
 };

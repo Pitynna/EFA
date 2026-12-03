@@ -5,15 +5,13 @@ import { useBackend } from '../backend';
 import {
   Box,
   Button,
-  Flex,
   Input,
   LabeledList,
   NoticeBox,
   ProgressBar,
-  Section,
-  Stack,
 } from '../components';
 import { Window } from '../layouts';
+import { EFT, eftBadgeStyle, eftPanelStyle } from './efaTheme';
 
 type CraftOrder = {
   station_id: string;
@@ -86,276 +84,369 @@ export const EfaHideout = () => {
 
   return (
     <Window
-      title="EFA · Убежище: генератор, внешность, звук и настройки"
-      width={600}
+      title="EFA · Убежище: генератор, стройка и настройки"
+      width={620}
       height={680}
     >
-      <Window.Content scrollable>
-        <Stack vertical>
-          {(last_error || last_message) && (
-            <Stack.Item>
-              {last_error ? (
-                <NoticeBox danger>{last_error}</NoticeBox>
-              ) : (
-                <NoticeBox success>{last_message}</NoticeBox>
-              )}
-            </Stack.Item>
+      <Window.Content
+        scrollable
+        style={{ backgroundColor: EFT.bg, color: EFT.text, padding: '12px' }}
+      >
+        {last_error && (
+          <div style={{ marginBottom: '10px' }}>
+            <NoticeBox danger>{last_error}</NoticeBox>
+          </div>
+        )}
+        {!last_error && last_message && (
+          <div
+            style={eftPanelStyle({
+              marginBottom: '10px',
+              borderColor: EFT.olive,
+              color: EFT.olive,
+              fontSize: '12px',
+            })}
+          >
+            {last_message}
+          </div>
+        )}
+
+        {/* Generator */}
+        <div style={eftPanelStyle({ marginBottom: '10px' })}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '8px',
+              borderBottom: `1px solid ${EFT.border}`,
+              paddingBottom: '5px',
+            }}
+          >
+            <div>
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  letterSpacing: '0.7px',
+                  color: EFT.gold,
+                  textTransform: 'uppercase',
+                  marginRight: '8px',
+                }}
+              >
+                Генератор убежища
+              </span>
+              <span
+                style={eftBadgeStyle(
+                  generator_running ? EFT.olive : EFT.danger,
+                  generator_running ? EFT.oliveBg : EFT.dangerBg,
+                )}
+              >
+                {generator_running ? 'РАБОТАЕТ' : 'ВЫКЛЮЧЕН'}
+              </span>
+            </div>
+            <Button content="Обновить время" onClick={() => act('sync_time')} />
+          </div>
+
+          <LabeledList>
+            <LabeledList.Item label="Топливо в баке">
+              {fuelMins} мин ({fuel_seconds} сек)
+            </LabeledList.Item>
+            <LabeledList.Item label="Канистр в схроне">
+              {fuel_canisters_in_stash} шт.
+            </LabeledList.Item>
+          </LabeledList>
+
+          <div style={{ marginTop: '10px' }}>
+            <Button
+              content={
+                generator_running
+                  ? 'Выключить генератор'
+                  : 'Запустить генератор'
+              }
+              color={generator_running ? 'bad' : 'good'}
+              mr={0.75}
+              onClick={() => act('toggle_generator')}
+            />
+            <Button
+              content="Залить канистру (+60 мин)"
+              disabled={fuel_canisters_in_stash <= 0}
+              onClick={() => act('refuel')}
+            />
+          </div>
+        </div>
+
+        {/* Stash Upgrade */}
+        <div style={eftPanelStyle({ marginBottom: '10px' })}>
+          <div
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              letterSpacing: '0.7px',
+              color: EFT.textMuted,
+              textTransform: 'uppercase',
+              marginBottom: '8px',
+              borderBottom: `1px solid ${EFT.border}`,
+              paddingBottom: '5px',
+            }}
+          >
+            Стройка · Расширение склада
+          </div>
+          <div
+            style={{
+              fontSize: '12px',
+              color: EFT.text,
+              marginBottom: '8px',
+            }}
+          >
+            Уровень склада: <b>{stash_upgrade_level}</b> ({stash_width}×
+            {stash_height} клеток) · Болтов в схроне: <b>{bolts_in_stash}</b>
+          </div>
+          {stash_upgrade_level < 2 ? (
+            <Button
+              content="Улучшить до ур. 2 (12×60) — списать 3 болта"
+              color="good"
+              disabled={bolts_in_stash < 3}
+              onClick={() => act('upgrade_stash')}
+            />
+          ) : (
+            <Box color={EFT.olive} bold fontSize="12px">
+              Склад улучшен до уровня 2 (12×60 клеток).
+            </Box>
           )}
+        </div>
 
-          <Stack.Item>
-            <Section
-              title="Генератор убежища"
-              buttons={
-                <Button
-                  content="Обновить время"
-                  onClick={() => act('sync_time')}
-                />
-              }
-            >
-              <LabeledList>
-                <LabeledList.Item label="Состояние">
-                  {generator_running ? (
-                    <Box color="#9ae6b4" bold>
-                      Работает
-                    </Box>
-                  ) : (
-                    <Box color="#feb2b2" bold>
-                      Выключен
-                    </Box>
-                  )}
-                </LabeledList.Item>
-                <LabeledList.Item label="Топливо в баке">
-                  {fuelMins} мин ({fuel_seconds} сек)
-                </LabeledList.Item>
-                <LabeledList.Item label="Канистр в схроне">
-                  {fuel_canisters_in_stash} шт.
-                </LabeledList.Item>
-              </LabeledList>
-              <Flex gap={1} mt={1}>
-                <Button
-                  content={
-                    generator_running
-                      ? 'Выключить генератор'
-                      : 'Запустить генератор'
-                  }
-                  color={generator_running ? 'bad' : 'good'}
-                  onClick={() => act('toggle_generator')}
-                />
-                <Button
-                  content="Залить канистру (+60 мин)"
-                  disabled={fuel_canisters_in_stash <= 0}
-                  onClick={() => act('refuel')}
-                />
-              </Flex>
-            </Section>
-          </Stack.Item>
-
-          <Stack.Item>
-            <Section title="Стройка: расширение склада">
-              <Box mb={1} color="#cbd5e0">
-                Текущий уровень склада: <b>{stash_upgrade_level}</b> (
-                {stash_width}×{stash_height} клеток). Болтов в схроне:{' '}
-                <b>{bolts_in_stash}</b>.
-              </Box>
-              {stash_upgrade_level < 2 ? (
-                <Button
-                  content="Улучшить до ур. 2 (12×60) — списать 3 болта"
-                  color="good"
-                  disabled={bolts_in_stash < 3}
-                  onClick={() => act('upgrade_stash')}
-                />
-              ) : (
-                <Box color="#9ae6b4" bold>
-                  Склад улучшен до уровня 2 (12×60 клеток).
-                </Box>
-              )}
-            </Section>
-          </Stack.Item>
-
-          <Stack.Item>
-            <Section title="Производство на верстаке (1 заказ на станке)">
-              {workbench_order ? (
-                <Stack vertical>
-                  <Stack.Item>
-                    <Box>
-                      Заказ: <b>Аптечка ИФАК (400)</b> —{' '}
-                      {workbench_order.status === 'ready'
-                        ? 'Готово к выдаче!'
-                        : `${workbench_order.progress_seconds} / ${workbench_order.duration_seconds} сек.`}
-                    </Box>
-                    {!!workbench_order.requires_generator &&
-                      !generator_running &&
-                      workbench_order.status === 'active' && (
-                        <Box fontSize="11px" color="#feb2b2">
-                          На паузе: требуется работающий генератор.
-                        </Box>
-                      )}
-                  </Stack.Item>
-                  <Stack.Item>
-                    <ProgressBar
-                      value={workbench_order.progress_seconds}
-                      maxValue={workbench_order.duration_seconds || 60}
-                      color={
-                        workbench_order.status === 'ready' ? 'good' : 'average'
-                      }
-                    />
-                  </Stack.Item>
-                  <Stack.Item>
-                    <Button
-                      content="Забрать готовую аптечку в схрон"
-                      color="good"
-                      disabled={workbench_order.status !== 'ready'}
-                      onClick={() => act('claim_craft')}
-                    />
-                  </Stack.Item>
-                </Stack>
-              ) : (
-                <Stack vertical>
-                  <Stack.Item>
-                    <Box color="#cbd5e0">
-                      Рецепт: <b>Аптечка ИФАК (400)</b> · Требует 2 болта и
-                      работающий генератор · 60 сек. (ускоряется временем в
-                      рейде, готова к барахолке).
-                    </Box>
-                  </Stack.Item>
-                  <Stack.Item>
-                    <Button
-                      content="Запустить производство (списать 2 болта)"
-                      color="good"
-                      disabled={bolts_in_stash < 2}
-                      onClick={() => act('start_craft')}
-                    />
-                  </Stack.Item>
-                </Stack>
-              )}
-            </Section>
-          </Stack.Item>
-
-          <Stack.Item>
-            <Section
-              title="Внешность наёмника (сохраняется при смерти) и микшер звука"
-              buttons={
-                <Button
-                  content="Сохранить"
-                  color="good"
-                  onClick={() =>
-                    act('save_appearance_audio', {
-                      hair_style: hair,
-                      beard_style: beard,
-                      eye_color: eyes,
-                      jacket_style: jacket,
-                      radio_volume: radioVol,
-                      effects_volume: fxVol,
-                    })
+        {/* Workbench Crafting */}
+        <div style={eftPanelStyle({ marginBottom: '10px' })}>
+          <div
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              letterSpacing: '0.7px',
+              color: EFT.textMuted,
+              textTransform: 'uppercase',
+              marginBottom: '8px',
+              borderBottom: `1px solid ${EFT.border}`,
+              paddingBottom: '5px',
+            }}
+          >
+            Производство на верстаке (1 заказ на станок)
+          </div>
+          {workbench_order ? (
+            <div>
+              <div style={{ fontSize: '12px', marginBottom: '6px' }}>
+                Заказ: <b>Аптечка ИФАК (400)</b> —{' '}
+                {workbench_order.status === 'ready'
+                  ? 'Готово к выдаче!'
+                  : `${workbench_order.progress_seconds} / ${workbench_order.duration_seconds} сек.`}
+              </div>
+              {!!workbench_order.requires_generator &&
+                !generator_running &&
+                workbench_order.status === 'active' && (
+                  <div
+                    style={{
+                      fontSize: '11px',
+                      color: EFT.danger,
+                      marginBottom: '6px',
+                    }}
+                  >
+                    На паузе: требуется работающий генератор.
+                  </div>
+                )}
+              <div style={{ marginBottom: '8px' }}>
+                <ProgressBar
+                  value={workbench_order.progress_seconds}
+                  maxValue={workbench_order.duration_seconds || 60}
+                  color={
+                    workbench_order.status === 'ready' ? 'good' : 'average'
                   }
                 />
-              }
-            >
-              <LabeledList>
-                <LabeledList.Item label="Причёска">
-                  <Flex gap={0.5} wrap>
-                    {HAIR_OPTIONS.map((opt) => (
-                      <Button
-                        key={opt}
-                        content={opt}
-                        selected={hair === opt}
-                        onClick={() => setHair(opt)}
-                      />
-                    ))}
-                  </Flex>
-                </LabeledList.Item>
-                <LabeledList.Item label="Борода">
-                  <Flex gap={0.5} wrap>
-                    {BEARD_OPTIONS.map((opt) => (
-                      <Button
-                        key={opt}
-                        content={opt}
-                        selected={beard === opt}
-                        onClick={() => setBeard(opt)}
-                      />
-                    ))}
-                  </Flex>
-                </LabeledList.Item>
-                <LabeledList.Item label="Цвет глаз">
-                  <Flex gap={0.5} wrap>
-                    {EYE_OPTIONS.map((opt) => (
-                      <Button
-                        key={opt}
-                        content={opt}
-                        selected={eyes === opt}
-                        onClick={() => setEyes(opt)}
-                      />
-                    ))}
-                  </Flex>
-                </LabeledList.Item>
-                <LabeledList.Item label="Базовая куртка">
-                  <Flex gap={0.5} wrap>
-                    {JACKET_OPTIONS.map((opt) => (
-                      <Button
-                        key={opt}
-                        content={opt}
-                        selected={jacket === opt}
-                        onClick={() => setJacket(opt)}
-                      />
-                    ))}
-                  </Flex>
-                </LabeledList.Item>
-                <LabeledList.Item label={`Радио убежища (${radioVol}%)`}>
-                  <Flex gap={0.5}>
-                    {[0, 20, 35, 60, 100].map((v) => (
-                      <Button
-                        key={v}
-                        content={`${v}%`}
-                        selected={radioVol === v}
-                        onClick={() => setRadioVol(v)}
-                      />
-                    ))}
-                  </Flex>
-                </LabeledList.Item>
-                <LabeledList.Item label={`События/генератор (${fxVol}%)`}>
-                  <Flex gap={0.5}>
-                    {[40, 60, 85, 100].map((v) => (
-                      <Button
-                        key={v}
-                        content={`${v}%`}
-                        selected={fxVol === v}
-                        onClick={() => setFxVol(v)}
-                      />
-                    ))}
-                  </Flex>
-                </LabeledList.Item>
-              </LabeledList>
-            </Section>
-          </Stack.Item>
+              </div>
+              <Button
+                content="Забрать готовую аптечку в схрон"
+                color="good"
+                disabled={workbench_order.status !== 'ready'}
+                onClick={() => act('claim_craft')}
+              />
+            </div>
+          ) : (
+            <div>
+              <div
+                style={{
+                  fontSize: '12px',
+                  color: EFT.textMuted,
+                  marginBottom: '8px',
+                }}
+              >
+                Рецепт: <b style={{ color: EFT.text }}>Аптечка ИФАК (400)</b> ·
+                2 болта + генератор · 60 сек. (ускоряется рейдом, ★ барахолка).
+              </div>
+              <Button
+                content="Запустить производство (списать 2 болта)"
+                color="good"
+                disabled={bolts_in_stash < 2}
+                onClick={() => act('start_craft')}
+              />
+            </div>
+          )}
+        </div>
 
-          <Stack.Item>
-            <Section title="Настройки · Добровольный полный сброс прогресса EFA">
-              <Box fontSize="12px" color="#feb2b2" mb={0.75}>
-                Сброс стирает игровой прогресс вашего наёмника EFA (схрон,
-                навыки, деньги, убежище, квесты). Аккаунт BYOND НЕ удаляется.
-                Доступно только в убежище после закрытия всех объявлений на
-                барахолке.
-              </Box>
-              <Flex gap={1} align="center">
-                <Input
-                  value={resetPhrase}
-                  placeholder="Введите: СБРОСИТЬ ПРОГРЕСС EFA"
-                  fluid
-                  onInput={(_, value) => setResetPhrase(value)}
-                />
+        {/* Appearance & Volume Mixer */}
+        <div style={eftPanelStyle({ marginBottom: '10px' })}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '8px',
+              borderBottom: `1px solid ${EFT.border}`,
+              paddingBottom: '5px',
+            }}
+          >
+            <span
+              style={{
+                fontSize: '11px',
+                fontWeight: 700,
+                letterSpacing: '0.7px',
+                color: EFT.gold,
+                textTransform: 'uppercase',
+              }}
+            >
+              Внешность (сохраняется при смерти) и микшер звука
+            </span>
+            <Button
+              content="Сохранить"
+              color="good"
+              onClick={() =>
+                act('save_appearance_audio', {
+                  hair_style: hair,
+                  beard_style: beard,
+                  eye_color: eyes,
+                  jacket_style: jacket,
+                  radio_volume: radioVol,
+                  effects_volume: fxVol,
+                })
+              }
+            />
+          </div>
+          <LabeledList>
+            <LabeledList.Item label="Причёска">
+              {HAIR_OPTIONS.map((opt) => (
                 <Button
-                  content="Сбросить"
-                  color="bad"
-                  disabled={resetPhrase.trim() !== 'СБРОСИТЬ ПРОГРЕСС EFA'}
-                  onClick={() => {
-                    act('voluntary_reset', { confirm_phrase: resetPhrase });
-                    setResetPhrase('');
-                  }}
+                  key={opt}
+                  content={opt}
+                  selected={hair === opt}
+                  mr={0.5}
+                  mb={0.25}
+                  onClick={() => setHair(opt)}
                 />
-              </Flex>
-            </Section>
-          </Stack.Item>
-        </Stack>
+              ))}
+            </LabeledList.Item>
+            <LabeledList.Item label="Борода">
+              {BEARD_OPTIONS.map((opt) => (
+                <Button
+                  key={opt}
+                  content={opt}
+                  selected={beard === opt}
+                  mr={0.5}
+                  mb={0.25}
+                  onClick={() => setBeard(opt)}
+                />
+              ))}
+            </LabeledList.Item>
+            <LabeledList.Item label="Цвет глаз">
+              {EYE_OPTIONS.map((opt) => (
+                <Button
+                  key={opt}
+                  content={opt}
+                  selected={eyes === opt}
+                  mr={0.5}
+                  mb={0.25}
+                  onClick={() => setEyes(opt)}
+                />
+              ))}
+            </LabeledList.Item>
+            <LabeledList.Item label="Куртка">
+              {JACKET_OPTIONS.map((opt) => (
+                <Button
+                  key={opt}
+                  content={opt}
+                  selected={jacket === opt}
+                  mr={0.5}
+                  mb={0.25}
+                  onClick={() => setJacket(opt)}
+                />
+              ))}
+            </LabeledList.Item>
+            <LabeledList.Item label={`Радио (${radioVol}%)`}>
+              {[0, 20, 35, 60, 100].map((v) => (
+                <Button
+                  key={v}
+                  content={`${v}%`}
+                  selected={radioVol === v}
+                  mr={0.5}
+                  onClick={() => setRadioVol(v)}
+                />
+              ))}
+            </LabeledList.Item>
+            <LabeledList.Item label={`События (${fxVol}%)`}>
+              {[40, 60, 85, 100].map((v) => (
+                <Button
+                  key={v}
+                  content={`${v}%`}
+                  selected={fxVol === v}
+                  mr={0.5}
+                  onClick={() => setFxVol(v)}
+                />
+              ))}
+            </LabeledList.Item>
+          </LabeledList>
+        </div>
+
+        {/* Voluntary Reset */}
+        <div style={eftPanelStyle({ borderColor: EFT.danger })}>
+          <div
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              letterSpacing: '0.7px',
+              color: EFT.danger,
+              textTransform: 'uppercase',
+              marginBottom: '6px',
+            }}
+          >
+            Настройки · Добровольный полный сброс прогресса EFA
+          </div>
+          <div
+            style={{
+              fontSize: '11px',
+              color: EFT.textMuted,
+              marginBottom: '8px',
+            }}
+          >
+            Стирает игровой прогресс вашего наёмника EFA (схрон, навыки, деньги,
+            квесты). Аккаунт BYOND НЕ удаляется. Доступно только в убежище после
+            закрытия всех объявлений на барахолке.
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center' }}>
+            <div style={{ flex: 1, marginRight: '8px' }}>
+              <Input
+                value={resetPhrase}
+                placeholder="Введите: СБРОСИТЬ ПРОГРЕСС EFA"
+                fluid
+                onInput={(_, value) => setResetPhrase(value)}
+              />
+            </div>
+            <Button
+              content="Сбросить"
+              color="bad"
+              disabled={resetPhrase.trim() !== 'СБРОСИТЬ ПРОГРЕСС EFA'}
+              onClick={() => {
+                act('voluntary_reset', { confirm_phrase: resetPhrase });
+                setResetPhrase('');
+              }}
+            />
+          </div>
+        </div>
       </Window.Content>
     </Window>
   );

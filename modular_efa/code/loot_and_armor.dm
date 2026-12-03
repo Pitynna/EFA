@@ -74,7 +74,7 @@
 	merc.efa_weapon_ready_at = 0
 	return TRUE
 
-/obj/structure/efa_loot_container/proc/take_revealed_slot(mob/living/carbon/human/efa_mercenary/merc, slot_index, prefer_secure = FALSE)
+/obj/structure/efa_loot_container/proc/take_revealed_slot(mob/living/carbon/human/efa_mercenary/merc, slot_index, prefer_secure = FALSE, target_slot = null)
 	if(!istype(merc) || !merc.active_raid_part)
 		return list("ok" = FALSE, "error" = "Забирать добычу можно только в рейде.")
 	var/key = merc.ckey || "[REF(merc)]"
@@ -84,7 +84,7 @@
 	var/list/slot = loot_slots[slot_index]
 	if(slot["taken"])
 		return list("ok" = FALSE, "error" = "Предмет уже забран.")
-	var/list/res = merc.active_raid_part.try_store_loot(slot["type_id"], slot["qty"], null, null, prefer_secure)
+	var/list/res = merc.active_raid_part.try_store_loot(slot["type_id"], slot["qty"], null, null, prefer_secure, target_slot)
 	if(!res["ok"])
 		return res
 	slot["taken"] = TRUE
@@ -98,18 +98,103 @@
 	if(!start_res["ok"])
 		to_chat(merc, SPAN_WARNING(start_res["error"]))
 		return FALSE
-	var/list/rev_res = reveal_next_slot(merc)
-	if(rev_res["ok"] && rev_res["slot"])
-		var/list/slot = rev_res["slot"]
-		to_chat(merc, SPAN_NOTICE("Обыск ([rev_res["revealed"]]/[rev_res["total"]]): обнаружено «[slot["name"]]» ×[slot["qty"]]."))
-		if(!slot["taken"] && merc.active_raid_part)
-			var/list/take_res = take_revealed_slot(merc, rev_res["revealed"], FALSE)
-			if(take_res["ok"])
-				to_chat(merc, SPAN_NOTICE("Забрано в «[take_res["container_name"]]»."))
-	else
-		to_chat(merc, SPAN_NOTICE("Все ячейки шкафа уже осмотрены."))
-	close_search(merc)
+	// Open EFT split-screen loot container interface — items are NEVER auto-taken!
+	if(merc.client)
+		tgui_interact(merc)
 	return TRUE
+
+/obj/structure/efa_loot_container/ui_state(mob/user)
+	return GLOB.not_incapacitated_and_adjacent_strict_state
+
+/obj/structure/efa_loot_container/tgui_interact(mob/user, datum/tgui/ui)
+	ui = SStgui.try_update_ui(user, src, ui)
+	if(!ui)
+		ui = new(user, src, "EfaLoot", "EFA · Обыск: [name]")
+		ui.open()
+
+/obj/structure/efa_loot_container/ui_close(mob/user)
+	. = ..()
+	close_search(user)
+
+/obj/structure/efa_loot_container/ui_data(mob/user)
+	var/mob/living/carbon/human/efa_mercenary/merc = user
+	var/key = istype(merc) ? (merc.ckey || "[REF(merc)]") : ""
+	var/rev = revealed_by_ckey[key] || 0
+	var/list/slot_rows = list()
+	for(var/i in 1 to length(loot_slots))
+		var/list/s = loot_slots[i]
+		var/datum/efa_item_def/def = efa_get_item_def(s["type_id"])
+		if(i <= rev)
+			slot_rows += list(list(
+				"index" = i,
+				"revealed" = TRUE,
+				"taken" = !!s["taken"],
+				"type_id" = s["type_id"],
+				"name" = s["name"],
+				"qty" = s["qty"],
+				"grid_w" = def ? def.grid_w : 1,
+				"grid_h" = def ? def.grid_h : 1,
+				"category" = def ? def.category : "material",
+			))
+		else
+			slot_rows += list(list(
+				"index" = i,
+				"revealed" = FALSE,
+				"taken" = FALSE,
+				"type_id" = "",
+				"name" = "???",
+				"qty" = 0,
+				"grid_w" = 1,
+				"grid_h" = 1,
+				"category" = "unknown",
+			))
+
+	var/list/raid_inv = list()
+	var/has_back = FALSE
+	var/has_rig = FALSE
+	var/has_secure = FALSE
+	if(istype(merc) && merc.active_raid_part && merc.efa_profile)
+		has_back = !isnull(merc.efa_profile.get_equipped_item(EFA_SLOT_BACK))
+		has_rig = !isnull(merc.efa_profile.get_equipped_item(EFA_SLOT_RIG))
+		has_secure = !isnull(merc.efa_profile.get_equipped_item(EFA_SLOT_SECURE))
+		for(var/list/entry in merc.active_raid_part.looted_items)
+			raid_inv += list(list(
+				"name" = entry["name"],
+				"qty" = entry["quantity"],
+				"slot" = entry["target_slot"],
+			))
+
+	return list(
+		"container_name" = name,
+		"revealed_count" = rev,
+		"total_count" = length(loot_slots),
+		"slots" = slot_rows,
+		"has_back" = has_back,
+		"has_rig" = has_rig,
+		"has_secure" = has_secure,
+		"raid_loot" = raid_inv,
+	)
+
+/obj/structure/efa_loot_container/ui_act(action, list/params, datum/tgui/ui, datum/ui_state/state)
+	. = ..()
+	if(.)
+		return
+	var/mob/living/carbon/human/efa_mercenary/merc = ui.user
+	if(!istype(merc) || get_dist(src, merc) > 1)
+		return TRUE
+	switch(action)
+		if("reveal_next")
+			reveal_next_slot(merc)
+			return TRUE
+		if("take_slot")
+			var/idx = text2num("[params["index"]]")
+			var/target = "[params["target_slot"]]"
+			var/prefer_sec = (target == EFA_SLOT_SECURE)
+			var/list/res = take_revealed_slot(merc, idx, prefer_sec, target)
+			if(!res["ok"])
+				to_chat(merc, SPAN_WARNING(res["error"]))
+			return TRUE
+	return FALSE
 
 // 2. Armor vest + removable armor plate (answer #56 & Stage E #2):
 // Cover protects chest + stomach; removable plate reinforces chest.
@@ -168,7 +253,7 @@
 	name = "Рубильник условного выхода"
 	desc = "Включает питание ворот «Северного выхода (условный)» в текущей копии рейда."
 	icon = 'icons/obj/structures/machinery/power.dmi'
-	icon_state = "apc0"
+	icon_state = "light0"
 	anchored = TRUE
 	density = TRUE
 	var/datum/efa_raid_instance/raid
@@ -185,15 +270,16 @@
 		to_chat(merc, SPAN_NOTICE("Питание уже подано — «Северный выход» открыт."))
 		return TRUE
 	activated = TRUE
-	icon_state = "apc1"
+	icon_state = "light1"
 	raid.open_conditional_exit(merc)
 	return TRUE
 
 /obj/effect/efa_conditional_extract_zone
 	name = "Северный выход (условный · ЗАКРЫТ)"
 	desc = "Ворота обесточены. Найдите и включите рубильник питания, чтобы открыть этот выход."
-	icon = 'icons/turf/overlays.dmi'
-	icon_state = "red"
+	icon = 'icons/turf/areas.dmi'
+	icon_state = "yellow"
+	color = "#e53e3e"
 	alpha = 110
 	anchored = TRUE
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
@@ -203,3 +289,4 @@
 	name = "Северный выход (условный · ОТКРЫТ)"
 	desc = "Питание подано. Встаньте в зону на 5 секунд для эвакуации."
 	icon_state = "green"
+	color = null

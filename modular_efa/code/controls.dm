@@ -2,8 +2,9 @@
 // cursor-tracking facing (paused while inventory/UI is open), RMB aiming with camera offset
 // and hand fatigue, persistent quiet walk, and prone stance.
 
-#define EFA_TURN_DELAY_EMPTY 0.5
-#define EFA_TURN_DELAY_ARMED 1.5
+#define EFA_TURN_DELAY_EMPTY 3.0
+#define EFA_TURN_DELAY_ARMED 4.5
+#define EFA_TURN_DELAY_AIMING 5.5
 #define EFA_AIM_OFFSET_IRON 32
 #define EFA_AIM_OFFSET_OPTIC 96
 
@@ -97,8 +98,6 @@
 	if(!new_look)
 		return FALSE
 
-	efa_look_dir = new_look
-	// Map 8-way look angle to 4-way sprite dir cleanly while keeping full 8-way efa_look_dir for FOV/aiming.
 	var/sprite_dir = new_look
 	if(!(sprite_dir in list(NORTH, SOUTH, EAST, WEST)))
 		var/dx = target_turf.x - my_turf.x
@@ -107,14 +106,33 @@
 			sprite_dir = (dx >= 0) ? EAST : WEST
 		else
 			sprite_dir = (dy >= 0) ? NORTH : SOUTH
+
+	// Don't burn turn cooldown if already facing this direction.
+	if(sprite_dir == dir)
+		efa_look_dir = new_look
+		if(efa_aiming)
+			efa_update_aim_camera()
+		return TRUE
+
+	// Weighty tactical turning: 180-degree snap steps smoothly through 90 degrees first.
+	if(sprite_dir == turn(dir, 180))
+		sprite_dir = turn(dir, 90)
+
+	efa_look_dir = new_look
 	setDir(sprite_dir)
 
-	var/turn_delay = efa_has_empty_hands() ? EFA_TURN_DELAY_EMPTY : EFA_TURN_DELAY_ARMED
+	var/turn_delay = efa_aiming ? EFA_TURN_DELAY_AIMING : (efa_has_empty_hands() ? EFA_TURN_DELAY_EMPTY : EFA_TURN_DELAY_ARMED)
 	efa_next_turn_time = now + turn_delay
 
 	if(efa_aiming)
 		efa_update_aim_camera()
 	return TRUE
+
+// Prevent R key in EFA inventory/stash/loot windows from toggling CM-SS13 throw mode!
+/mob/living/carbon/human/efa_mercenary/toggle_throw_mode(type)
+	if(efa_inventory_open)
+		return
+	return ..()
 
 /mob/living/carbon/human/efa_mercenary/proc/efa_can_aim()
 	var/datum/efa_health_state/hs = get_efa_health()
