@@ -62,6 +62,7 @@
 	load_error = null
 	load_progression_from_db()
 	load_stage_g_from_db()
+	load_appearance_and_audio()
 	return TRUE
 
 /datum/efa_profile/proc/reload_from_db()

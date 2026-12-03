@@ -732,6 +732,12 @@ GLOBAL_LIST_INIT(efa_weapon_mod_defs, list(
 		"stash_width" = P ? P.stash_width : 12,
 		"stash_height" = P ? P.stash_height : 50,
 		"workbench_order" = P ? P.craft_orders[EFA_STATION_WORKBENCH] : null,
+		"hair_style" = P ? P.hair_style : "Короткая",
+		"beard_style" = P ? P.beard_style : "Без бороды",
+		"eye_color" = P ? P.eye_color : "Карие",
+		"jacket_style" = P ? P.jacket_style : "Полевая куртка (олива)",
+		"radio_volume" = P ? P.radio_volume : EFA_DEFAULT_RADIO_VOLUME,
+		"effects_volume" = P ? P.effects_volume : EFA_DEFAULT_EFFECTS_VOLUME,
 		"last_message" = last_message,
 		"last_error" = last_error,
 	)
@@ -788,6 +794,20 @@ GLOBAL_LIST_INIT(efa_weapon_mod_defs, list(
 			var/list/res = shelter.profile.voluntary_full_reset("[params["confirm_phrase"]]")
 			if(res["ok"])
 				last_message = "Полный сброс прогресса EFA выполнен (поколение [res["new_generation"]]). Выдан свежий стартовый комплект."
+			else
+				last_error = res["error"]
+			return TRUE
+		if("save_appearance_audio")
+			var/list/res = shelter.profile.save_appearance_and_audio(
+				"[params["hair_style"]]",
+				"[params["beard_style"]]",
+				"[params["eye_color"]]",
+				"[params["jacket_style"]]",
+				params["radio_volume"],
+				params["effects_volume"]
+			)
+			if(res["ok"])
+				last_message = "Внешность наёмника и микшер громкости убежища сохранены."
 			else
 				last_error = res["error"]
 			return TRUE

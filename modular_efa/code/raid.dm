@@ -478,6 +478,7 @@ SUBSYSTEM_DEF(efa_raids)
 	profile = _profile
 	shelter = _shelter
 	started_at = world.time
+	evaluate_black_mark_once()
 
 /datum/efa_raid_participation/proc/get_virtual_children(parent_item_id)
 	var/list/combined = profile.get_container_children(parent_item_id)
