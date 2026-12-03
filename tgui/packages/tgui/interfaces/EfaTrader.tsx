@@ -6,6 +6,7 @@ import {
   Box,
   Button,
   Flex,
+  Input,
   NoticeBox,
   ProgressBar,
   Section,
@@ -41,11 +42,24 @@ type SkillRow = {
   level_cost: number;
 };
 
+type DirectMessage = {
+  id: number;
+  sender_ckey: string;
+  sender_name: string;
+  recipient_ckey: string;
+  body: string;
+  is_read: BooleanLike;
+  created_at: string;
+  expires_at: string;
+};
+
 type EfaTraderData = {
   rubles: number;
   quests: QuestRow[];
   offers: ShopOffer[];
   skills: SkillRow[];
+  direct_messages: DirectMessage[];
+  self_ckey: string;
   last_message: string | null;
   last_error: string | null;
 };
@@ -67,14 +81,20 @@ export const EfaTrader = () => {
     quests = [],
     offers = [],
     skills = [],
+    direct_messages = [],
+    self_ckey = '',
     last_message,
     last_error,
   } = data;
 
-  const [tab, setTab] = useState<'quests' | 'shop' | 'skills'>('quests');
+  const [tab, setTab] = useState<'quests' | 'shop' | 'skills' | 'messages'>(
+    'quests',
+  );
+  const [recipientCkey, setRecipientCkey] = useState<string>('');
+  const [msgBody, setMsgBody] = useState<string>('');
 
   return (
-    <Window title="EFA · Завхоз, задания и навыки" width={640} height={560}>
+    <Window title="EFA · Ноутбук связи и Завхоз" width={660} height={580}>
       <Window.Content scrollable>
         <Stack vertical fill>
           <Stack.Item>
@@ -84,7 +104,7 @@ export const EfaTrader = () => {
                   selected={tab === 'quests'}
                   onClick={() => setTab('quests')}
                 >
-                  Задания Завхоза
+                  Задания
                 </Tabs.Tab>
                 <Tabs.Tab
                   selected={tab === 'shop'}
@@ -97,6 +117,12 @@ export const EfaTrader = () => {
                   onClick={() => setTab('skills')}
                 >
                   Навыки
+                </Tabs.Tab>
+                <Tabs.Tab
+                  selected={tab === 'messages'}
+                  onClick={() => setTab('messages')}
+                >
+                  Сообщения ({direct_messages.length})
                 </Tabs.Tab>
               </Tabs>
               <Box bold color="#f6e05e" fontSize="14px">
@@ -231,6 +257,84 @@ export const EfaTrader = () => {
                   ))}
                 </Stack>
               </Section>
+            </Stack.Item>
+          )}
+
+          {tab === 'messages' && (
+            <Stack.Item grow>
+              <Stack vertical>
+                <Stack.Item>
+                  <Section title="Отправить личное сообщение (хранится 7 дней, доходит офлайн)">
+                    <Flex gap={1} mb={0.75} align="center">
+                      <Input
+                        value={recipientCkey}
+                        placeholder="ckey получателя"
+                        width="160px"
+                        onInput={(_, value) => setRecipientCkey(value)}
+                      />
+                      <Input
+                        value={msgBody}
+                        placeholder="Текст сообщения"
+                        fluid
+                        onInput={(_, value) => setMsgBody(value)}
+                      />
+                      <Button
+                        content="Отправить"
+                        color="good"
+                        onClick={() => {
+                          if (recipientCkey.trim() && msgBody.trim()) {
+                            act('send_dm', {
+                              recipient_ckey: recipientCkey,
+                              body: msgBody,
+                            });
+                            setMsgBody('');
+                          }
+                        }}
+                      />
+                    </Flex>
+                  </Section>
+                </Stack.Item>
+                <Stack.Item grow>
+                  <Section title="Переписка (последние 7 дней)">
+                    {direct_messages.length === 0 ? (
+                      <Box color="#a0aec0" fontSize="12px">
+                        Сообщений пока нет.
+                      </Box>
+                    ) : (
+                      <Stack vertical>
+                        {direct_messages.map((m) => (
+                          <Stack.Item key={m.id}>
+                            <Box
+                              p={0.75}
+                              style={{
+                                backgroundColor:
+                                  m.sender_ckey === self_ckey
+                                    ? '#1a2a38'
+                                    : '#1e242d',
+                                border: '1px solid #2d3748',
+                                borderRadius: '4px',
+                              }}
+                            >
+                              <Flex
+                                justify="space-between"
+                                fontSize="11px"
+                                color="#a0aec0"
+                                mb={0.25}
+                              >
+                                <span>
+                                  <b>{m.sender_name}</b> → {m.recipient_ckey}
+                                </span>
+                                <span>{m.created_at}</span>
+                              </Flex>
+                              <Box color="#edf2f7">{m.body}</Box>
+                            </Box>
+                          </Stack.Item>
+                        ))}
+                      </Stack>
+                    )}
+                  </Section>
+                </Stack.Item>
+              </Stack>
             </Stack.Item>
           )}
         </Stack>

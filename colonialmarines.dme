@@ -2719,9 +2719,11 @@
 #include "modular_efa\code\loot_and_armor.dm"
 #include "modular_efa\code\progression.dm"
 #include "modular_efa\code\raid.dm"
+#include "modular_efa\code\coop.dm"
 #include "modular_efa\code\shelter.dm"
 #include "modular_efa\code\stage_b_selftest.dm"
 #include "modular_efa\code\stage_c_selftest.dm"
 #include "modular_efa\code\stage_d_selftest.dm"
 #include "modular_efa\code\stage_e_selftest.dm"
+#include "modular_efa\code\stage_f_selftest.dm"
 // END_INCLUDE

@@ -58,6 +58,10 @@ SUBSYSTEM_DEF(efa_selftest)
 			efa_selftest_stage_e_full(failures)
 		if("stage_e_verify_restart")
 			efa_selftest_stage_e_verify_restart(failures)
+		if("stage_f_full")
+			efa_selftest_stage_f_full(failures)
+		if("stage_f_crash_verify")
+			efa_selftest_stage_f_crash_verify(failures)
 		else
 			failures += "unknown selftest mode: [mode]"
 
