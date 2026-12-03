@@ -19,7 +19,8 @@
 #define EFA_VISIBILITY_FOG 5
 #define EFA_VISIBILITY_NIGHT 6
 
-#define EFA_REAR_PERIPHERY_TILES 2
+#define EFA_REAR_PERIPHERY_TILES 3
+#define EFA_REAR_PERIPHERY_DARK_TILES 1
 #define EFA_SILHOUETTE_MEMORY_DS 3 SECONDS
 
 GLOBAL_LIST_EMPTY(efa_active_scavs)
@@ -108,7 +109,7 @@ GLOBAL_LIST_EMPTY(efa_silhouette_memory)
 	return FALSE
 
 // Symmetric visibility rule shared by BOTH players and bots regardless of client graphics quality.
-/proc/efa_can_see_target(atom/viewer, atom/target, viewer_dir, fog_visibility_range = EFA_VISIBILITY_CLEAR, viewer_prone = FALSE)
+/proc/efa_can_see_target(atom/viewer, atom/target, viewer_dir, fog_visibility_range = EFA_VISIBILITY_CLEAR, viewer_prone = FALSE, is_dark = FALSE)
 	var/turf/vt = get_turf(viewer)
 	var/turf/tt = get_turf(target)
 	if(!vt || !tt || vt.z != tt.z)
@@ -130,8 +131,9 @@ GLOBAL_LIST_EMPTY(efa_silhouette_memory)
 
 	var/dir_to_target = get_dir(vt, tt)
 	if(efa_is_dir_behind(viewer_dir, dir_to_target))
-		// Behind the back: only nearest 2 tiles are directly visible; beyond that relies on silhouette memory.
-		return dist <= EFA_REAR_PERIPHERY_TILES
+		// Answer #31: 3 tiles behind in light, 1 tile behind in darkness.
+		var/rear_limit = is_dark ? EFA_REAR_PERIPHERY_DARK_TILES : EFA_REAR_PERIPHERY_TILES
+		return dist <= rear_limit
 
 	return TRUE
 

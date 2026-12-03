@@ -8,6 +8,9 @@
 #define EFA_OUTCOME_DIED "died"
 #define EFA_OUTCOME_TIMEOUT "timeout"
 
+#define EFA_DEFAULT_RADIO_VOLUME 35
+#define EFA_DEFAULT_EFFECTS_VOLUME 85
+
 #define EFA_SLOT_BACK "back"
 #define EFA_SLOT_RIG "rig"
 #define EFA_SLOT_SECURE "secure"
