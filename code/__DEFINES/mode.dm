@@ -1,3 +1,5 @@
+#define EFA_SHELTER_MODE "EFA"
+
 //=================================================
 //Self-destruct, nuke, and evacuation.
 #define EVACUATION_TIME_LOCK 1 HOURS

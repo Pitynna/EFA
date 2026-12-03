@@ -33,6 +33,10 @@
 	if(!client)
 		return
 
+	if(efa_shelter_enabled())
+		show_efa_shelter_panel()
+		return
+
 	var/tempnumber = rand(1, 999)
 	var/postfix_text = (client.xeno_postfix) ? ("-"+client.xeno_postfix) : ""
 	var/prefix_text = (client.xeno_prefix) ? client.xeno_prefix : "XX"
@@ -77,6 +81,11 @@
 		return
 	if(!client)
 		return
+
+	if(efa_shelter_enabled())
+		if(usr == src && href_list["lobby_choice"] == "efa_enter")
+			enter_efa_shelter()
+		return TRUE
 
 	switch(href_list["lobby_choice"])
 		if("show_preferences")
@@ -459,6 +468,10 @@
 
 /mob/new_player/get_status_tab_items()
 	. = ..()
+	if(efa_shelter_enabled())
+		. += "EFA"
+		return
+
 	. += ""
 	. += "Game Mode: [GLOB.master_mode]"
 

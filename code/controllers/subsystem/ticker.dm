@@ -70,17 +70,22 @@ SUBSYSTEM_DEF(ticker)
 /datum/controller/subsystem/ticker/fire(resumed = FALSE)
 	switch(current_state)
 		if(GAME_STATE_STARTUP)
-			if(Master.initializations_finished_with_no_players_logged_in && !length(GLOB.clients))
-				return
-			if(isnull(start_at))
-				start_at = time_left || world.time + (CONFIG_GET(number/lobby_countdown) * 10)
-			to_chat_spaced(world, type = MESSAGE_TYPE_SYSTEM, margin_top = 2, margin_bottom = 0, html = SPAN_ROUNDHEADER("Welcome to the pre-game lobby of [CONFIG_GET(string/servername)]!"))
-			to_chat_spaced(world, type = MESSAGE_TYPE_SYSTEM, margin_top = 0, html = SPAN_ROUNDBODY("Please, setup your character and select ready. Game will start in [floor(time_left / 10) || CONFIG_GET(number/lobby_countdown)] seconds."))
-			SEND_GLOBAL_SIGNAL(COMSIG_GLOB_MODE_PREGAME_LOBBY)
+			if(GLOB.master_mode != EFA_SHELTER_MODE)
+				if(Master.initializations_finished_with_no_players_logged_in && !length(GLOB.clients))
+					return
+				if(isnull(start_at))
+					start_at = time_left || world.time + (CONFIG_GET(number/lobby_countdown) * 10)
+				to_chat_spaced(world, type = MESSAGE_TYPE_SYSTEM, margin_top = 2, margin_bottom = 0, html = SPAN_ROUNDHEADER("Welcome to the pre-game lobby of [CONFIG_GET(string/servername)]!"))
+				to_chat_spaced(world, type = MESSAGE_TYPE_SYSTEM, margin_top = 0, html = SPAN_ROUNDBODY("Please, setup your character and select ready. Game will start in [floor(time_left / 10) || CONFIG_GET(number/lobby_countdown)] seconds."))
+				SEND_GLOBAL_SIGNAL(COMSIG_GLOB_MODE_PREGAME_LOBBY)
 			current_state = GAME_STATE_PREGAME
 			fire()
 
 		if(GAME_STATE_PREGAME)
+			if(GLOB.master_mode == EFA_SHELTER_MODE)
+				request_start()
+				return
+
 			if(isnull(time_left))
 				time_left = max(0, start_at - world.time)
 
@@ -125,7 +130,7 @@ SUBSYSTEM_DEF(ticker)
 		delay_start = FALSE
 
 	// Killswitch if hanging or interrupted
-	if(SSnightmare.stat != NIGHTMARE_STATUS_DONE)
+	if(GLOB.master_mode != EFA_SHELTER_MODE && SSnightmare.stat != NIGHTMARE_STATUS_DONE)
 		if(SSnightmare.start_time && (world.time - SSnightmare.start_time) > 30 SECONDS)
 			SSnightmare.stat = NIGHTMARE_STATUS_DONE
 			log_admin("Nightmare setup was cancelled as it took more than 30 seconds! Game might be inconsistent!")
@@ -162,7 +167,8 @@ SUBSYSTEM_DEF(ticker)
 	return TRUE
 
 /datum/controller/subsystem/ticker/proc/setup()
-	to_chat(world, SPAN_BOLDNOTICE("Enjoy the game!"))
+	if(GLOB.master_mode != EFA_SHELTER_MODE)
+		to_chat(world, SPAN_BOLDNOTICE("Enjoy the game!"))
 	var/init_start = world.timeofday
 	//Create and announce mode
 	mode = config.pick_mode(GLOB.master_mode)
@@ -255,9 +261,10 @@ SUBSYSTEM_DEF(ticker)
 	begin_game_recording()
 
 	// Switch back to default automatically
-	save_mode(CONFIG_GET(string/gamemode_default))
+	if(mode.config_tag != EFA_SHELTER_MODE)
+		save_mode(CONFIG_GET(string/gamemode_default))
 
-	if(GLOB.round_statistics)
+	if(GLOB.round_statistics && mode.config_tag != EFA_SHELTER_MODE)
 		to_chat_spaced(world, html = FONT_SIZE_BIG(SPAN_ROLE_BODY("<B>Welcome to [GLOB.round_statistics.round_name]</B>")))
 
 	GLOB.supply_controller.start_processing()
@@ -335,6 +342,12 @@ SUBSYSTEM_DEF(ticker)
 
 
 /datum/controller/subsystem/ticker/proc/load_mode()
+	if(efa_shelter_enabled())
+		GLOB.master_mode = EFA_SHELTER_MODE
+		intro_sequence = FALSE
+		log_game("Starting EFA shelter mode")
+		return
+
 	var/mode = trim(file2text("data/mode.txt"))
 	if(mode)
 		GLOB.master_mode = SSmapping.configs[GROUND_MAP].force_mode ? SSmapping.configs[GROUND_MAP].force_mode : mode

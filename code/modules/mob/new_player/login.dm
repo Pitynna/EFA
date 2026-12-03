@@ -5,7 +5,8 @@
 		mind.current = src
 		mind_initialize()
 
-	if(length(GLOB.newplayer_start))
+	var/efa_lobby = efa_shelter_enabled()
+	if(!efa_lobby && length(GLOB.newplayer_start))
 		forceMove(get_turf(pick(GLOB.newplayer_start)))
 	else
 		forceMove(locate(1,1,1))
@@ -16,7 +17,8 @@
 	. = ..()
 
 	new_player_panel()
-	addtimer(CALLBACK(src, PROC_REF(lobby)), 4 SECONDS)
+	if(!efa_lobby)
+		addtimer(CALLBACK(src, PROC_REF(lobby)), 4 SECONDS)
 
 /mob/new_player/proc/lobby()
 	if(!client)

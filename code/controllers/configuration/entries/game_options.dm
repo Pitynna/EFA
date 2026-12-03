@@ -101,6 +101,12 @@
 
 /datum/config_entry/flag/continous_rounds
 
+/datum/config_entry/flag/efa_shelter_mode
+	protection = CONFIG_ENTRY_LOCKED
+#ifndef UNIT_TESTS
+	config_entry_value = TRUE
+#endif
+
 /datum/config_entry/flag/ert_admin_call_only
 
 /datum/config_entry/flag/use_loyalty_implants

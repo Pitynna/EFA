@@ -1,0 +1,97 @@
+//MAP CONVERTED BY dmm2tgm.py THIS HEADER COMMENT PREVENTS RECONVERSION, DO NOT REMOVE
+"a" = (
+/turf/closed/wall/indestructible,
+/area/efa_shelter)
+"b" = (
+/turf/open/floor/plating,
+/area/efa_shelter)
+"c" = (
+/obj/structure/bed,
+/turf/open/floor/plating,
+/area/efa_shelter)
+"d" = (
+/obj/structure/surface/table,
+/turf/open/floor/plating,
+/area/efa_shelter)
+
+(1,1,1) = {"
+a
+a
+a
+a
+a
+a
+a
+"}
+(2,1,1) = {"
+a
+c
+b
+b
+b
+b
+a
+"}
+(3,1,1) = {"
+a
+b
+b
+b
+b
+b
+a
+"}
+(4,1,1) = {"
+a
+b
+b
+b
+b
+b
+a
+"}
+(5,1,1) = {"
+a
+b
+b
+b
+b
+b
+a
+"}
+(6,1,1) = {"
+a
+b
+b
+b
+b
+b
+a
+"}
+(7,1,1) = {"
+a
+b
+b
+b
+b
+b
+a
+"}
+(8,1,1) = {"
+a
+d
+b
+b
+b
+b
+a
+"}
+(9,1,1) = {"
+a
+a
+a
+a
+a
+a
+a
+"}

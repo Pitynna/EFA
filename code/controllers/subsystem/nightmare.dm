@@ -14,6 +14,10 @@ SUBSYSTEM_DEF(nightmare)
 	var/list/roots = list()
 
 /datum/controller/subsystem/nightmare/Initialize(start_timeofday)
+	if(efa_shelter_enabled())
+		stat = NIGHTMARE_STATUS_DONE
+		return SS_INIT_SUCCESS
+
 	var/global_nightmare_path = CONFIG_GET(string/nightmare_path)
 	if(global_nightmare_path)
 		var/datum/nmcontext/CTX = new /datum/nmcontext
