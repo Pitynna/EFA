@@ -2708,5 +2708,10 @@
 #include "maps\_basemap.dm"
 #include "modular_pve\code\game\objects\structures\crates_lockers\secure\marine_personal.dm"
 #include "modular_pve\code\modules\admin\admin_verbs.dm"
+#include "modular_efa\code\db.dm"
+#include "modular_efa\code\item_catalog.dm"
+#include "modular_efa\code\profile.dm"
+#include "modular_efa\code\stash_locker.dm"
 #include "modular_efa\code\shelter.dm"
+#include "modular_efa\code\stage_b_selftest.dm"
 // END_INCLUDE

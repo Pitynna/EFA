@@ -14,13 +14,17 @@
 
 /datum/game_mode/efa_shelter/post_setup()
 	accepting_players = TRUE
+	efa_maybe_run_selftest()
 	return ..()
 
 /datum/efa_shelter
+	var/owner_ckey = ""
 	var/loading = FALSE
 	var/datum/turf_reservation/reservation
 	var/turf/spawn_point
 	var/mob/living/carbon/human/efa_mercenary/mercenary
+	var/datum/efa_profile/profile
+	var/list/obj/structure/efa_stash_locker/lockers = list()
 
 /datum/efa_shelter/proc/load_room()
 	var/datum/map_template/efa_shelter/template = new
@@ -32,10 +36,20 @@
 			var/turf/corner = reservation.bottom_left_turfs[1]
 			if(template.load(corner))
 				spawn_point = locate(corner.x + floor(width / 2), corner.y + floor(height / 2), corner.z)
+				bind_lockers()
 			else
 				QDEL_NULL(reservation)
 	qdel(template)
 	return spawn_point
+
+/datum/efa_shelter/proc/bind_lockers()
+	lockers = list()
+	if(!reservation)
+		return
+	for(var/turf/T in reservation.reserved_turfs)
+		for(var/obj/structure/efa_stash_locker/locker in T)
+			locker.shelter = src
+			lockers += locker
 
 /datum/map_template/efa_shelter
 	name = "EFA shelter"
@@ -54,17 +68,63 @@
 
 /mob/living/carbon/human/efa_mercenary
 	faction = FACTION_NEUTRAL
+	var/datum/efa_profile/efa_profile
 
 /mob/living/carbon/human/efa_mercenary/Login()
 	. = ..()
-	to_chat(src, SPAN_NOTICE("Вы в своём тестовом убежище."))
-	log_world("EFA shelter login: [ckey] at [x],[y],[z], admin=[!!client?.admin_holder]")
+	to_chat(src, SPAN_NOTICE("Вы в своём тестовом убежище. Подойдите к шкафу или ящику, чтобы открыть единый схрон."))
+	log_world("EFA shelter login: [ckey] at [x],[y],[z], admin=[!!client?.admin_holder], merc_id=[efa_profile?.mercenary_id || 0]")
 
-/mob/new_player/proc/show_efa_shelter_panel()
+/mob/living/carbon/human/efa_mercenary/proc/describe_item_home_place(obj/item/I)
+	if(I == back)
+		return "у вас на спине"
+	if(I == belt)
+		return "у вас на поясе"
+	if(I == l_hand)
+		return "у вас в левой руке"
+	if(I == r_hand)
+		return "у вас в правой руке"
+	if(I == w_uniform)
+		return "на вас"
+	if(I == shoes)
+		return "у вас на ногах"
+	return "при вас"
+
+/mob/living/carbon/human/efa_mercenary/proc/block_shelter_floor_drop(obj/item/I)
+	var/where_text = describe_item_home_place(I)
+	to_chat(src, SPAN_WARNING("На полу убежища вещи хранить нельзя: «[I.name]» остался [where_text]. Откройте шкаф или ящик, чтобы убрать его в схрон."))
+
+/mob/living/carbon/human/efa_mercenary/drop_inv_item_on_ground(obj/item/I, nomoveupdate, force)
+	if(!force && I && istype(get_area(src), /area/efa_shelter))
+		block_shelter_floor_drop(I)
+		return FALSE
+	return ..()
+
+/mob/living/carbon/human/efa_mercenary/drop_inv_item_to_loc(obj/item/I, atom/newloc, nomoveupdate, force)
+	if(!force && I && isturf(newloc) && istype(get_area(src), /area/efa_shelter))
+		block_shelter_floor_drop(I)
+		return FALSE
+	return ..()
+
+/mob/living/carbon/human/efa_mercenary/throw_item(atom/target)
+	if(istype(get_area(src), /area/efa_shelter))
+		var/obj/item/held = get_active_hand()
+		if(held)
+			block_shelter_floor_drop(held)
+		return FALSE
+	return ..()
+
+/mob/new_player/proc/show_efa_shelter_panel(status_title = "Убежище", status_body = null, show_retry = FALSE)
 	var/datum/game_mode/efa_shelter/mode = SSticker.mode
-	var/content = "<p>Сервер готовит убежище…</p>"
-	if(istype(mode) && mode.accepting_players)
-		content = "<p><a href='byond://?src=\ref[src];lobby_choice=efa_enter'>Войти в убежище</a></p>"
+	var/content = status_body
+	if(!content)
+		if(istype(mode) && mode.accepting_players)
+			content = "<p><a href='byond://?src=\ref[src];lobby_choice=efa_enter'>Войти в убежище</a></p>"
+		else
+			content = "<p>Сервер готовит убежище…</p>"
+	else if(show_retry)
+		content += "<p><a href='byond://?src=\ref[src];lobby_choice=efa_enter'>Попробовать ещё раз</a></p>"
+
 	src << browse({"
 		<!doctype html>
 		<html lang="ru">
@@ -72,14 +132,17 @@
 			<meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
 			<title>EFA</title>
 			<style>
-				body { background: #222; color: #eee; font: 16px sans-serif; margin: 20px; }
-				h2 { font-size: 20px; margin: 0 0 16px; }
-				a { color: #b7dcff; }
+				body { background: #1e2024; color: #e8ecf1; font: 15px/1.45 sans-serif; margin: 20px; }
+				h2 { font-size: 20px; margin: 0 0 12px; }
+				p { margin: 0 0 12px; }
+				a { display: inline-block; padding: 8px 14px; background: #2f5d8a; color: #ffffff; text-decoration: none; border-radius: 4px; }
+				a:hover { background: #3b72a8; }
+				.note { color: #a7b4c2; font-size: 13px; }
 			</style>
 		</head>
-		<body><h2>Убежище</h2>[content]</body>
+		<body><h2>[status_title]</h2>[content]</body>
 		</html>
-	"}, "window=playersetup;size=320x174;can_close=0;can_minimize=0")
+	"}, "window=playersetup;size=380x210;can_close=0;can_minimize=0")
 
 /mob/new_player/proc/enter_efa_shelter()
 	var/datum/game_mode/efa_shelter/mode = SSticker.mode
@@ -91,34 +154,64 @@
 
 	var/datum/efa_shelter/shelter = mode.shelters_by_ckey[ckey]
 	if(!shelter)
-		shelter = new
+		shelter = new()
+		shelter.owner_ckey = ckey
 		mode.shelters_by_ckey[ckey] = shelter
 	if(shelter.loading)
-		to_chat(src, SPAN_NOTICE("Убежище ещё загружается. Попробуйте снова через несколько секунд."))
+		show_efa_shelter_panel("Убежище", "<p>Загрузка схрона и убежища… Подождите несколько секунд.</p>", FALSE)
 		return
 
 	var/client/entering_client = client
 	spawning = TRUE
-	if(!shelter.spawn_point)
-		shelter.loading = TRUE
-		shelter.load_room()
+	shelter.loading = TRUE
+	show_efa_shelter_panel("Убежище", "<p>Загрузка профиля и схрона…</p>", FALSE)
+
+	if(!shelter.profile)
+		shelter.profile = new /datum/efa_profile(ckey, key)
+
+	var/profile_ok = shelter.profile.loaded ? shelter.profile.reload_from_db() : shelter.profile.load_from_db()
+	if(!profile_ok)
 		shelter.loading = FALSE
+		spawning = FALSE
+		if(client == entering_client && !QDELETED(src))
+			show_efa_shelter_panel(
+				"Не удалось открыть схрон",
+				"<p>База данных временно недоступна или не ответила вовремя.</p><p class='note'>Сохранённые вещи остаются на месте. Попробуйте повторить вход позже.</p>",
+				TRUE
+			)
+		return
+
+	if(!shelter.spawn_point)
+		shelter.load_room()
+
+	shelter.loading = FALSE
 	if(!shelter.spawn_point || client != entering_client || QDELETED(src))
 		spawning = FALSE
-		if(client && !shelter.spawn_point)
-			to_chat(src, SPAN_WARNING("Не удалось загрузить тестовое убежище. Попробуйте войти снова."))
+		if(client == entering_client && !QDELETED(src) && !shelter.spawn_point)
+			show_efa_shelter_panel(
+				"Не удалось загрузить убежище",
+				"<p>Не удалось подготовить комнату убежища.</p>",
+				TRUE
+			)
 		return
 
 	var/mob/living/carbon/human/efa_mercenary/mercenary = shelter.mercenary
 	if(QDELETED(mercenary))
 		mercenary = new(shelter.spawn_point)
 		shelter.mercenary = mercenary
+		mercenary.efa_profile = shelter.profile
 		mercenary.lastarea = get_area(mercenary)
 		mercenary.equip_to_slot_or_del(new /obj/item/clothing/under/colonist/workwear(mercenary), WEAR_BODY)
 		mercenary.equip_to_slot_or_del(new /obj/item/clothing/shoes/brown(mercenary), WEAR_FEET)
 		setup_human(mercenary, src)
 		mercenary.job = "Наёмник"
+		shelter.profile.sync_equipped_visuals(mercenary)
 	else
+		// Target home entry rule (answer #10): re-entering the shelter always spawns at the fixed home point.
+		mercenary.efa_profile = shelter.profile
+		mercenary.forceMove(shelter.spawn_point)
+		mercenary.lastarea = get_area(mercenary)
+		shelter.profile.sync_equipped_visuals(mercenary)
 		close_spawn_windows()
 		mercenary.key = key
 	qdel(src)
