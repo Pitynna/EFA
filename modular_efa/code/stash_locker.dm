@@ -26,6 +26,11 @@
 /obj/structure/efa_stash_locker/proc/can_user_access(mob/user, notify = FALSE)
 	if(!user || !user.client)
 		return FALSE
+	var/mob/living/carbon/human/efa_mercenary/merc = user
+	if(istype(merc) && merc.is_efa_spectating())
+		if(notify)
+			to_chat(user, SPAN_WARNING("Доступ к убежищу заблокирован во время наблюдения за напарником. Сначала выйдите из наблюдения."))
+		return FALSE
 	if(user.stat != CONSCIOUS || user.is_mob_incapacitated(TRUE))
 		return FALSE
 	if(get_dist(src, user) > 1)

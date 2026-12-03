@@ -498,6 +498,8 @@ GLOBAL_LIST_INIT(efa_weapon_mod_defs, list(
 		"quests" = quest_rows,
 		"offers" = offers,
 		"skills" = skill_list,
+		"direct_messages" = P ? P.fetch_direct_messages(TRUE) : list(),
+		"self_ckey" = P ? P.ckey : "",
 		"last_message" = last_message,
 		"last_error" = last_error,
 	)
@@ -506,6 +508,9 @@ GLOBAL_LIST_INIT(efa_weapon_mod_defs, list(
 	. = ..()
 	if(.)
 		return
+	var/mob/living/carbon/human/efa_mercenary/merc = ui.user
+	if(istype(merc) && merc.is_efa_spectating())
+		return TRUE
 	if(!shelter || !shelter.profile || shelter.owner_ckey != ui.user.ckey || get_dist(src, ui.user) > 1)
 		return TRUE
 	last_message = null
@@ -529,6 +534,13 @@ GLOBAL_LIST_INIT(efa_weapon_mod_defs, list(
 			var/list/res = shelter.profile.buy_trader_offer("[params["offer_id"]]")
 			if(res["ok"])
 				last_message = "Покупка помещена в ваш схрон."
+			else
+				last_error = res["error"]
+			return TRUE
+		if("send_dm")
+			var/list/res = shelter.profile.send_direct_message("[params["recipient_ckey"]]", "[params["body"]]")
+			if(res["ok"])
+				last_message = "Личное сообщение отправлено (хранится 7 дней, дойдёт даже если адресат сейчас офлайн)."
 			else
 				last_error = res["error"]
 			return TRUE

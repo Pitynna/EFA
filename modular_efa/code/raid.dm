@@ -243,6 +243,18 @@ SUBSYSTEM_DEF(efa_raids)
 		warned_10m = TRUE
 		notify_active(SPAN_DANGER("ВНИМАНИЕ: до конца рейда осталось 10 минут!"))
 
+	// Paid group transport departure check (answers #28 & #88):
+	// one shared timer; each participant inside paid_extract_turfs who paid extracts on departure.
+	if(!isnull(paid_exit_depart_at) && now >= paid_exit_depart_at)
+		paid_exit_depart_at = null
+		for(var/datum/efa_raid_participation/paid_part in participants.Copy())
+			if(paid_part.finished || QDELETED(paid_part.mercenary) || paid_part.mercenary.stat == DEAD)
+				continue
+			var/turf/pt = get_turf(paid_part.mercenary)
+			if((pt in paid_extract_turfs) && paid_exit_payers["[paid_part.participation_id]"])
+				finish_participant(paid_part, EFA_OUTCOME_EXTRACTED)
+		paid_extract_turfs = list()
+
 	var/active_count = 0
 	for(var/datum/efa_raid_participation/part in participants.Copy())
 		if(part.finished)
@@ -340,6 +352,10 @@ SUBSYSTEM_DEF(efa_raids)
 	part.finished = TRUE
 	part.committed_outcome = db_res["committed_outcome"]
 
+	// Stage F: transfer any teammate items looted and carried out with exact single-instance IDs.
+	if(outcome == EFA_OUTCOME_EXTRACTED)
+		part.commit_transferred_teammate_items()
+
 	// Stage E: death/timeout applies 10% field skill penalty; actual raid time accelerates hideout production on ALL outcomes (answers #74–#75).
 	if(outcome == EFA_OUTCOME_DIED || outcome == EFA_OUTCOME_TIMEOUT)
 		part.profile.apply_death_skill_penalty()
@@ -351,6 +367,8 @@ SUBSYSTEM_DEF(efa_raids)
 
 	var/mob/living/carbon/human/efa_mercenary/merc = part.mercenary
 	if(!QDELETED(merc))
+		clear_spectators_for_target(merc)
+		merc.efa_stop_carry_ally()
 		if(merc.active_raid_part == part)
 			merc.active_raid_part = null
 		// Return home safely (answer #47: at home you do not die; revive test body cleanly on return).
@@ -383,6 +401,7 @@ SUBSYSTEM_DEF(efa_raids)
 	if(closed)
 		return
 	closed = TRUE
+	clear_spectators_for_target(null)
 
 	for(var/mob/living/carbon/human/efa_scav/bot in scavs)
 		if(!QDELETED(bot))
@@ -684,6 +703,8 @@ SUBSYSTEM_DEF(efa_raids)
 	icon_state = "folder_blue"
 	var/quest_type_id = "test_quest_journal"
 	var/datum/efa_raid_instance/raid
+	/// Stage F: each participant at the same table receives their own personal copy once.
+	var/list/claimed_by_part_ids = list()
 
 /obj/item/efa_raid_quest_item/Initialize(mapload, _quest_type_id = "test_quest_journal", _display_name = "Тестовый квестовый журнал", datum/efa_raid_instance/_raid = null)
 	. = ..()
@@ -698,9 +719,22 @@ SUBSYSTEM_DEF(efa_raids)
 	if(get_dist(src, merc) > 1)
 		to_chat(merc, SPAN_WARNING("Подойдите ближе, чтобы забрать «[name]»."))
 		return FALSE
+	var/pid_key = "[merc.active_raid_part.participation_id]"
+	if(claimed_by_part_ids[pid_key])
+		to_chat(merc, SPAN_WARNING("Вы уже забрали свой личный экземпляр «[name]» в этом рейде."))
+		return FALSE
+	claimed_by_part_ids[pid_key] = TRUE
 	merc.active_raid_part.add_quest_item(quest_type_id, name)
 	to_chat(merc, SPAN_BOLDNOTICE("Квестовый предмет «[name]» помещён в отдельный квестовый инвентарь (потеряется при гибели)."))
-	qdel(src)
+	// Only remove the world object once every live participant in this raid has taken their personal copy.
+	var/others_remaining = FALSE
+	if(raid)
+		for(var/datum/efa_raid_participation/P in raid.participants)
+			if(!P.finished && !claimed_by_part_ids["[P.participation_id]"])
+				others_remaining = TRUE
+				break
+	if(!others_remaining)
+		qdel(src)
 	return TRUE
 
 /obj/structure/efa_test_hazard
@@ -748,6 +782,11 @@ SUBSYSTEM_DEF(efa_raids)
 /obj/structure/efa_raid_door/proc/can_user_access(mob/user, notify = FALSE)
 	if(!user || !user.client)
 		return FALSE
+	var/mob/living/carbon/human/efa_mercenary/merc = user
+	if(istype(merc) && merc.is_efa_spectating())
+		if(notify)
+			to_chat(user, SPAN_WARNING("Доступ к убежищу заблокирован во время наблюдения за напарником. Сначала выйдите из наблюдения."))
+		return FALSE
 	if(user.stat != CONSCIOUS || user.is_mob_incapacitated(TRUE))
 		return FALSE
 	if(get_dist(src, user) > 1)
@@ -787,7 +826,10 @@ SUBSYSTEM_DEF(efa_raids)
 	var/datum/efa_item_instance/back_item = profile ? profile.get_equipped_item(EFA_SLOT_BACK) : null
 	var/datum/efa_item_instance/rig_item = profile ? profile.get_equipped_item(EFA_SLOT_RIG) : null
 	var/datum/efa_item_instance/sec_item = profile ? profile.get_equipped_item(EFA_SLOT_SECURE) : null
+	var/user_ckey = user ? user.ckey : ""
+	var/datum/efa_squad/squad = SSefa_squads.get_squad_for(user_ckey)
 	return list(
+		"self_ckey" = user_ckey,
 		"mercenary_name" = profile ? profile.display_name : "",
 		"equipped_back" = back_item ? "[back_item.get_display_name()] (внутри: [length(profile.get_container_children(back_item.id))])" : "Нет",
 		"equipped_rig" = rig_item ? "[rig_item.get_display_name()] (внутри: [length(profile.get_container_children(rig_item.id))])" : "Нет",
@@ -796,12 +838,14 @@ SUBSYSTEM_DEF(efa_raids)
 		"has_last_report" = !!(shelter && shelter.last_raid_report),
 		"pending_crash_notice" = !!(profile && profile.pending_crash_notice),
 		"last_error" = last_error,
+		"squad" = squad ? squad.to_ui_data() : null,
+		"squad_invites" = SSefa_squads.get_invites_for(user_ckey),
 		"maps" = list(
 			list(
 				"id" = "test_raid_neutral",
 				"name" = "Тестовый полигон (Этап C)",
 				"description" = "Нейтральная тестовая площадка с точкой добычи, квестовым журналом и гарантированным выходом.",
-				"landmarks" = "Восточный выход — зелёная зона эвакуации у восточной стены за центральным проходом (ориентиры читаются только до входа в рейд).",
+				"landmarks" = "Восточный выход — зелёная зона эвакуации у восточной стены за центральным проходом; Северный выход (условный) — открывается рубильником питания (ориентиры читаются только до входа в рейд).",
 			),
 			list(
 				"id" = "combat_probe_stage_d",
@@ -830,6 +874,67 @@ SUBSYSTEM_DEF(efa_raids)
 			if(dur != EFA_RAID_DEFAULT_DURATION_SEC && dur != EFA_RAID_TEST_DURATION_SEC)
 				dur = EFA_RAID_DEFAULT_DURATION_SEC
 			var/list/res = SSefa_raids.start_solo_raid(merc, shelter, map_id, dur)
+			if(!res["ok"])
+				last_error = res["error"]
+				return TRUE
+			ui.close()
+			return TRUE
+
+		if("squad_create")
+			var/map_id = "[params["map_id"]]"
+			if(map_id != "test_raid_neutral" && map_id != "combat_probe_stage_d")
+				map_id = "test_raid_neutral"
+			var/dur = text2num("[params["duration_seconds"]]")
+			if(dur != EFA_RAID_DEFAULT_DURATION_SEC && dur != EFA_RAID_TEST_DURATION_SEC)
+				dur = EFA_RAID_DEFAULT_DURATION_SEC
+			var/list/res = SSefa_squads.create_squad(merc.ckey, shelter.profile.display_name, map_id, dur)
+			if(!res["ok"])
+				last_error = res["error"]
+			return TRUE
+
+		if("squad_invite")
+			var/list/res = SSefa_squads.invite_player(merc.ckey, "[params["target_ckey"]]")
+			if(!res["ok"])
+				last_error = res["error"]
+			return TRUE
+
+		if("squad_accept")
+			var/list/res = SSefa_squads.accept_invite(merc.ckey, shelter.profile.display_name, text2num("[params["squad_id"]]"))
+			if(!res["ok"])
+				last_error = res["error"]
+			return TRUE
+
+		if("squad_decline")
+			SSefa_squads.decline_invite(merc.ckey, text2num("[params["squad_id"]]"))
+			return TRUE
+
+		if("squad_ready")
+			var/list/res = SSefa_squads.set_ready(merc.ckey, !!params["ready"])
+			if(!res["ok"])
+				last_error = res["error"]
+			return TRUE
+
+		if("squad_leave")
+			var/list/res = SSefa_squads.leave_squad(merc.ckey)
+			if(!res["ok"])
+				last_error = res["error"]
+			return TRUE
+
+		if("squad_set_map")
+			var/map_id = "[params["map_id"]]"
+			if(map_id != "test_raid_neutral" && map_id != "combat_probe_stage_d")
+				map_id = "test_raid_neutral"
+			var/dur = text2num("[params["duration_seconds"]]")
+			if(dur != EFA_RAID_DEFAULT_DURATION_SEC && dur != EFA_RAID_TEST_DURATION_SEC)
+				dur = EFA_RAID_DEFAULT_DURATION_SEC
+			var/list/res = SSefa_squads.set_map_and_duration(merc.ckey, map_id, dur)
+			if(!res["ok"])
+				last_error = res["error"]
+			return TRUE
+
+		if("squad_launch")
+			var/datum/game_mode/efa_shelter/mode = SSticker.mode
+			var/list/res = SSefa_squads.try_launch_squad(merc.ckey, istype(mode) ? mode.shelters_by_ckey : null)
 			if(!res["ok"])
 				last_error = res["error"]
 				return TRUE
