@@ -489,16 +489,31 @@ GLOBAL_LIST_INIT(efa_weapon_mod_defs, list(
 		))
 
 	var/list/skill_list = list()
+	var/list/stash_ops = list()
 	if(P)
 		for(var/sk in P.skills)
 			skill_list += list(P.skills[sk])
+		for(var/datum/efa_item_instance/inst in P.get_stash_items())
+			stash_ops += list(list(
+				"id" = inst.id,
+				"name" = inst.get_display_name(),
+				"type_id" = inst.type_id,
+				"flea_eligible" = !!inst.flea_eligible,
+				"quantity" = inst.quantity,
+			))
 
 	return list(
 		"rubles" = P ? P.rubles : 0,
+		"mercenary_id" = P ? P.mercenary_id : 0,
+		"flea_unlocked" = P ? !!P.flea_unlocked : FALSE,
 		"quests" = quest_rows,
 		"offers" = offers,
 		"skills" = skill_list,
 		"direct_messages" = P ? P.fetch_direct_messages(TRUE) : list(),
+		"insurance_policies" = P ? P.sync_insurance() : list(),
+		"flea_listings" = efa_fetch_active_flea_listings(),
+		"daily_quests" = P ? P.fetch_daily_quests() : list(),
+		"stash_items" = stash_ops,
 		"self_ckey" = P ? P.ckey : "",
 		"last_message" = last_message,
 		"last_error" = last_error,
@@ -541,6 +556,66 @@ GLOBAL_LIST_INIT(efa_weapon_mod_defs, list(
 			var/list/res = shelter.profile.send_direct_message("[params["recipient_ckey"]]", "[params["body"]]")
 			if(res["ok"])
 				last_message = "Личное сообщение отправлено (хранится 7 дней, дойдёт даже если адресат сейчас офлайн)."
+			else
+				last_error = res["error"]
+			return TRUE
+		if("insure_item")
+			var/list/res = shelter.profile.insure_item(text2num("[params["item_id"]]"))
+			if(res["ok"])
+				last_message = "Предмет застрахован (возврат хранится 3 дня после уведомления)."
+			else
+				last_error = res["error"]
+			return TRUE
+		if("claim_insurance")
+			var/list/res = shelter.profile.claim_insurance(text2num("[params["policy_id"]]"))
+			if(res["ok"])
+				last_message = "Страховой возврат помещён в ваш схрон."
+			else
+				last_error = res["error"]
+			return TRUE
+		if("unlock_flea")
+			var/list/res = shelter.profile.unlock_flea_via_radio_quest()
+			if(res["ok"])
+				last_message = "Радиостанция отремонтирована! Доступ к барахолке открыт (до 3 активных объявлений)."
+			else
+				last_error = res["error"]
+			return TRUE
+		if("create_flea_listing")
+			var/list/res = shelter.profile.create_flea_listing(
+				text2num("[params["item_id"]]"),
+				text2num("[params["price"]]"),
+				text2num("[params["duration_hours"]]") || 24
+			)
+			if(res["ok"])
+				last_message = "Объявление выставлено на барахолку и живёт офлайн."
+			else
+				last_error = res["error"]
+			return TRUE
+		if("cancel_flea_listing")
+			var/list/res = shelter.profile.cancel_flea_listing(text2num("[params["listing_id"]]"))
+			if(res["ok"])
+				last_message = "Объявление снято, предмет разблокирован в схроне."
+			else
+				last_error = res["error"]
+			return TRUE
+		if("buy_flea_listing")
+			var/list/res = shelter.profile.buy_flea_listing(text2num("[params["listing_id"]]"))
+			if(res["ok"])
+				last_message = "Покупка на барахолке завершена! Товар помещён в схрон."
+			else
+				last_error = res["error"]
+			return TRUE
+		if("accept_daily")
+			var/list/res = shelter.profile.accept_daily_quest()
+			if(res["ok"])
+				last_message = "Ежедневное задание принято. Таймер 24 часа запущен."
+			else
+				last_error = res["error"]
+			return TRUE
+		if("complete_daily")
+			var/list/res = shelter.profile.complete_daily_quest(text2num("[params["daily_id"]]"))
+			if(res["ok"])
+				last_message = "Ежедневное задание сдано! Награда начислена."
 			else
 				last_error = res["error"]
 			return TRUE
@@ -708,5 +783,12 @@ GLOBAL_LIST_INIT(efa_weapon_mod_defs, list(
 		if("sync_time")
 			shelter.profile.sync_shelter_time(0)
 			last_message = "Состояние генератора и станка обновлено."
+			return TRUE
+		if("voluntary_reset")
+			var/list/res = shelter.profile.voluntary_full_reset("[params["confirm_phrase"]]")
+			if(res["ok"])
+				last_message = "Полный сброс прогресса EFA выполнен (поколение [res["new_generation"]]). Выдан свежий стартовый комплект."
+			else
+				last_error = res["error"]
 			return TRUE
 	return FALSE

@@ -61,6 +61,7 @@
 	loaded = TRUE
 	load_error = null
 	load_progression_from_db()
+	load_stage_g_from_db()
 	return TRUE
 
 /datum/efa_profile/proc/reload_from_db()
@@ -92,7 +93,7 @@
 
 /datum/efa_profile/proc/reload_items_internal(datum/efa_db_client/db)
 	var/datum/efa_db_result/items_res = db.query_sync(
-		"SELECT id, mercenary_id, type_id, location_kind, parent_item_id, equip_slot, grid_x, grid_y, rotated, quantity, CAST(durability AS DOUBLE) AS durability, CAST(max_durability AS DOUBLE) AS max_durability, flea_eligible, in_raid_participation_id FROM efa_item_instances WHERE mercenary_id = ? ORDER BY id ASC",
+		"SELECT id, mercenary_id, type_id, location_kind, parent_item_id, equip_slot, grid_x, grid_y, rotated, quantity, CAST(durability AS DOUBLE) AS durability, CAST(max_durability AS DOUBLE) AS max_durability, flea_eligible, in_raid_participation_id, flea_listing_id FROM efa_item_instances WHERE mercenary_id = ? ORDER BY id ASC",
 		list(mercenary_id)
 	)
 	if(!items_res.ok)
@@ -116,6 +117,7 @@
 		inst.max_durability = isnull(r["max_durability"]) ? null : text2num("[r["max_durability"]]")
 		inst.flea_eligible = !!text2num("[r["flea_eligible"]]")
 		inst.in_raid_participation_id = isnull(r["in_raid_participation_id"]) ? null : text2num("[r["in_raid_participation_id"]]")
+		inst.flea_listing_id = isnull(r["flea_listing_id"]) ? null : text2num("[r["flea_listing_id"]]")
 		new_map["[inst.id]"] = inst
 
 	items_by_id = new_map
@@ -143,7 +145,7 @@
 	var/list/result = list()
 	for(var/key in items_by_id)
 		var/datum/efa_item_instance/inst = items_by_id[key]
-		if(inst.location_kind == EFA_LOC_STASH && isnull(inst.in_raid_participation_id))
+		if(inst.location_kind == EFA_LOC_STASH && isnull(inst.in_raid_participation_id) && isnull(inst.flea_listing_id))
 			result += inst
 	return result
 
@@ -177,6 +179,8 @@
 		return list("ok" = FALSE, "error" = "Предмет не найден.")
 	if(!isnull(inst.in_raid_participation_id))
 		return list("ok" = FALSE, "error" = "Этот предмет сейчас задействован в активном рейде.")
+	if(!isnull(inst.flea_listing_id))
+		return list("ok" = FALSE, "error" = "Этот предмет сейчас зарезервирован в объявлении на барахолке.")
 
 	var/datum/efa_item_def/def = inst.get_def()
 	if(!def)

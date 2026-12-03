@@ -1,11 +1,12 @@
 import { BooleanLike } from 'common/react';
-import React from 'react';
+import React, { useState } from 'react';
 
 import { useBackend } from '../backend';
 import {
   Box,
   Button,
   Flex,
+  Input,
   LabeledList,
   NoticeBox,
   ProgressBar,
@@ -53,13 +54,14 @@ export const EfaHideout = () => {
     last_error,
   } = data;
 
+  const [resetPhrase, setResetPhrase] = useState<string>('');
   const fuelMins = Math.floor(fuel_seconds / 60);
 
   return (
     <Window
-      title="EFA · Убежище: генератор, стройка и верстак"
-      width={560}
-      height={540}
+      title="EFA · Убежище: генератор, стройка и настройки"
+      width={580}
+      height={620}
     >
       <Window.Content scrollable>
         <Stack vertical>
@@ -199,6 +201,34 @@ export const EfaHideout = () => {
                   </Stack.Item>
                 </Stack>
               )}
+            </Section>
+          </Stack.Item>
+
+          <Stack.Item>
+            <Section title="Настройки · Добровольный полный сброс прогресса EFA">
+              <Box fontSize="12px" color="#feb2b2" mb={0.75}>
+                Сброс стирает игровой прогресс вашего наёмника EFA (схрон,
+                навыки, деньги, убежище, квесты). Аккаунт BYOND НЕ удаляется.
+                Доступно только в убежище после закрытия всех объявлений на
+                барахолке.
+              </Box>
+              <Flex gap={1} align="center">
+                <Input
+                  value={resetPhrase}
+                  placeholder="Введите: СБРОСИТЬ ПРОГРЕСС EFA"
+                  fluid
+                  onInput={(_, value) => setResetPhrase(value)}
+                />
+                <Button
+                  content="Сбросить"
+                  color="bad"
+                  disabled={resetPhrase.trim() !== 'СБРОСИТЬ ПРОГРЕСС EFA'}
+                  onClick={() => {
+                    act('voluntary_reset', { confirm_phrase: resetPhrase });
+                    setResetPhrase('');
+                  }}
+                />
+              </Flex>
             </Section>
           </Stack.Item>
         </Stack>

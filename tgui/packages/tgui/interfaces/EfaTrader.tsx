@@ -53,12 +53,61 @@ type DirectMessage = {
   expires_at: string;
 };
 
+type InsurancePolicy = {
+  id: number;
+  item_id: number;
+  type_id: string;
+  name: string;
+  quantity: number;
+  status: string;
+  return_ready_at: string;
+  claim_expires_at: string;
+};
+
+type FleaListing = {
+  id: number;
+  seller_mercenary_id: number;
+  seller_name: string;
+  item_id: number;
+  type_id: string;
+  name: string;
+  quantity: number;
+  price: number;
+  duration_hours: number;
+  expires_at: string;
+};
+
+type DailyQuest = {
+  id: number;
+  daily_key: string;
+  title: string;
+  target_count: number;
+  progress_count: number;
+  reward_rubles: number;
+  status: string;
+  expires_at: string;
+};
+
+type StashOpItem = {
+  id: number;
+  name: string;
+  type_id: string;
+  flea_eligible: BooleanLike;
+  quantity: number;
+};
+
 type EfaTraderData = {
   rubles: number;
+  mercenary_id: number;
+  flea_unlocked: BooleanLike;
   quests: QuestRow[];
   offers: ShopOffer[];
   skills: SkillRow[];
   direct_messages: DirectMessage[];
+  insurance_policies: InsurancePolicy[];
+  flea_listings: FleaListing[];
+  daily_quests: DailyQuest[];
+  stash_items: StashOpItem[];
   self_ckey: string;
   last_message: string | null;
   last_error: string | null;
@@ -78,27 +127,39 @@ export const EfaTrader = () => {
   const { act, data } = useBackend<EfaTraderData>();
   const {
     rubles = 0,
+    mercenary_id = 0,
+    flea_unlocked,
     quests = [],
     offers = [],
     skills = [],
     direct_messages = [],
+    insurance_policies = [],
+    flea_listings = [],
+    daily_quests = [],
+    stash_items = [],
     self_ckey = '',
     last_message,
     last_error,
   } = data;
 
-  const [tab, setTab] = useState<'quests' | 'shop' | 'skills' | 'messages'>(
-    'quests',
-  );
+  const [tab, setTab] = useState<
+    'quests' | 'shop' | 'skills' | 'messages' | 'insurance' | 'flea' | 'dailies'
+  >('quests');
   const [recipientCkey, setRecipientCkey] = useState<string>('');
   const [msgBody, setMsgBody] = useState<string>('');
+  const [fleaPrice, setFleaPrice] = useState<string>('12000');
+  const [fleaHours, setFleaHours] = useState<number>(24);
 
   return (
-    <Window title="EFA · Ноутбук связи и Завхоз" width={660} height={580}>
+    <Window
+      title="EFA · Ноутбук связи, страховка и барахолка"
+      width={720}
+      height={600}
+    >
       <Window.Content scrollable>
         <Stack vertical fill>
           <Stack.Item>
-            <Flex justify="space-between" align="center" mb={1}>
+            <Flex justify="space-between" align="center" mb={1} wrap>
               <Tabs>
                 <Tabs.Tab
                   selected={tab === 'quests'}
@@ -107,10 +168,28 @@ export const EfaTrader = () => {
                   Задания
                 </Tabs.Tab>
                 <Tabs.Tab
+                  selected={tab === 'dailies'}
+                  onClick={() => setTab('dailies')}
+                >
+                  Ежедневки
+                </Tabs.Tab>
+                <Tabs.Tab
                   selected={tab === 'shop'}
                   onClick={() => setTab('shop')}
                 >
-                  Торговля
+                  Завхоз
+                </Tabs.Tab>
+                <Tabs.Tab
+                  selected={tab === 'insurance'}
+                  onClick={() => setTab('insurance')}
+                >
+                  Страховка
+                </Tabs.Tab>
+                <Tabs.Tab
+                  selected={tab === 'flea'}
+                  onClick={() => setTab('flea')}
+                >
+                  Барахолка
                 </Tabs.Tab>
                 <Tabs.Tab
                   selected={tab === 'skills'}
@@ -122,11 +201,11 @@ export const EfaTrader = () => {
                   selected={tab === 'messages'}
                   onClick={() => setTab('messages')}
                 >
-                  Сообщения ({direct_messages.length})
+                  Чат ({direct_messages.length})
                 </Tabs.Tab>
               </Tabs>
               <Box bold color="#f6e05e" fontSize="14px">
-                Баланс: {rubles.toLocaleString('ru-RU')} ₽
+                {rubles.toLocaleString('ru-RU')} ₽
               </Box>
             </Flex>
           </Stack.Item>
@@ -192,6 +271,63 @@ export const EfaTrader = () => {
             </Stack.Item>
           )}
 
+          {tab === 'dailies' && (
+            <Stack.Item grow>
+              <Section
+                title="Личные ежедневные поручения (24 часа от принятия)"
+                buttons={
+                  <Button
+                    content="Взять ежедневку"
+                    color="good"
+                    onClick={() => act('accept_daily')}
+                  />
+                }
+              >
+                {daily_quests.length === 0 ? (
+                  <Box color="#a0aec0" fontSize="12px">
+                    Активных ежедневок нет. Срок 24 часа фиксируется сервером в
+                    момент принятия.
+                  </Box>
+                ) : (
+                  <Stack vertical>
+                    {daily_quests.map((dq) => (
+                      <Stack.Item key={dq.id}>
+                        <Flex
+                          justify="space-between"
+                          align="center"
+                          p={0.75}
+                          style={{
+                            backgroundColor: '#1a2028',
+                            border: '1px solid #2d3748',
+                            borderRadius: '4px',
+                          }}
+                        >
+                          <Box>
+                            <b>{dq.title}</b>
+                            <Box fontSize="11px" color="#a0aec0">
+                              Статус: {dq.status} · до {dq.expires_at} ·
+                              награда:{' '}
+                              {dq.reward_rubles.toLocaleString('ru-RU')} ₽
+                            </Box>
+                          </Box>
+                          {dq.status === 'accepted' && (
+                            <Button
+                              content="Сдать"
+                              color="good"
+                              onClick={() =>
+                                act('complete_daily', { daily_id: dq.id })
+                              }
+                            />
+                          )}
+                        </Flex>
+                      </Stack.Item>
+                    ))}
+                  </Stack>
+                )}
+              </Section>
+            </Stack.Item>
+          )}
+
           {tab === 'shop' && (
             <Stack.Item grow>
               <Section title="Ассортимент Завхоза (покупки без права барахолки)">
@@ -231,6 +367,190 @@ export const EfaTrader = () => {
                   ))}
                 </Stack>
               </Section>
+            </Stack.Item>
+          )}
+
+          {tab === 'insurance' && (
+            <Stack.Item grow>
+              <Stack vertical>
+                <Stack.Item>
+                  <Section title="Готовые и активные полисы (хранение возврата — 3 дня)">
+                    {insurance_policies.length === 0 ? (
+                      <Box color="#a0aec0" fontSize="12px">
+                        Нет активных полисов или страховых возвратов.
+                      </Box>
+                    ) : (
+                      <Stack vertical>
+                        {insurance_policies.map((p) => (
+                          <Stack.Item key={p.id}>
+                            <Flex justify="space-between" align="center">
+                              <Box>
+                                <b>{p.name}</b> (#{p.item_id}) —{' '}
+                                <span>{p.status}</span>
+                                {p.claim_expires_at && (
+                                  <span
+                                    style={{
+                                      color: '#a0aec0',
+                                      fontSize: '11px',
+                                    }}
+                                  >
+                                    {' '}
+                                    (забрать до {p.claim_expires_at})
+                                  </span>
+                                )}
+                              </Box>
+                              {p.status === 'ready_to_claim' && (
+                                <Button
+                                  content="Забрать в схрон"
+                                  color="good"
+                                  onClick={() =>
+                                    act('claim_insurance', { policy_id: p.id })
+                                  }
+                                />
+                              )}
+                            </Flex>
+                          </Stack.Item>
+                        ))}
+                      </Stack>
+                    )}
+                  </Section>
+                </Stack.Item>
+                <Stack.Item>
+                  <Section title="Застраховать предмет из схрона (3 000 ₽)">
+                    <Stack vertical>
+                      {stash_items.slice(0, 8).map((it) => (
+                        <Stack.Item key={it.id}>
+                          <Flex justify="space-between" align="center">
+                            <Box>
+                              {it.name} (#{it.id})
+                            </Box>
+                            <Button
+                              content="Застраховать"
+                              onClick={() =>
+                                act('insure_item', { item_id: it.id })
+                              }
+                            />
+                          </Flex>
+                        </Stack.Item>
+                      ))}
+                    </Stack>
+                  </Section>
+                </Stack.Item>
+              </Stack>
+            </Stack.Item>
+          )}
+
+          {tab === 'flea' && (
+            <Stack.Item grow>
+              {!flea_unlocked ? (
+                <Section title="Барахолка закрыта">
+                  <Box mb={1} color="#cbd5e0">
+                    Для доступа к барахолке отремонтируйте радиостанцию связи в
+                    убежище.
+                  </Box>
+                  <Button
+                    content="Завершить ремонт радиостанции и открыть барахолку"
+                    color="good"
+                    onClick={() => act('unlock_flea')}
+                  />
+                </Section>
+              ) : (
+                <Stack vertical>
+                  <Stack.Item>
+                    <Section title="Выставить предмет (лимит 3 лота · 12 / 24 / 48 ч)">
+                      <Flex gap={1} mb={1} align="center">
+                        <Input
+                          value={fleaPrice}
+                          placeholder="Цена ₽"
+                          width="110px"
+                          onInput={(_, val) => setFleaPrice(val)}
+                        />
+                        {[12, 24, 48].map((h) => (
+                          <Button
+                            key={h}
+                            content={`${h} ч`}
+                            selected={fleaHours === h}
+                            onClick={() => setFleaHours(h)}
+                          />
+                        ))}
+                      </Flex>
+                      <Stack vertical>
+                        {stash_items
+                          .filter((it) => !!it.flea_eligible)
+                          .slice(0, 6)
+                          .map((it) => (
+                            <Stack.Item key={it.id}>
+                              <Flex justify="space-between" align="center">
+                                <Box>
+                                  {it.name} (#{it.id}) · <b>Барахолка</b>
+                                </Box>
+                                <Button
+                                  content="Выставить"
+                                  color="good"
+                                  onClick={() =>
+                                    act('create_flea_listing', {
+                                      item_id: it.id,
+                                      price: Number(fleaPrice) || 10000,
+                                      duration_hours: fleaHours,
+                                    })
+                                  }
+                                />
+                              </Flex>
+                            </Stack.Item>
+                          ))}
+                      </Stack>
+                    </Section>
+                  </Stack.Item>
+                  <Stack.Item>
+                    <Section title="Активные лоты барахолки (живут офлайн)">
+                      {flea_listings.length === 0 ? (
+                        <Box color="#a0aec0" fontSize="12px">
+                          Активных объявлений сейчас нет.
+                        </Box>
+                      ) : (
+                        <Stack vertical>
+                          {flea_listings.map((l) => (
+                            <Stack.Item key={l.id}>
+                              <Flex justify="space-between" align="center">
+                                <Box>
+                                  <b>{l.name}</b> ×{l.quantity} · продавец:{' '}
+                                  {l.seller_name} · до {l.expires_at}
+                                </Box>
+                                <Flex gap={1} align="center">
+                                  <Box color="#f6e05e">
+                                    {l.price.toLocaleString('ru-RU')} ₽
+                                  </Box>
+                                  {l.seller_mercenary_id === mercenary_id ? (
+                                    <Button
+                                      content="Снять"
+                                      color="bad"
+                                      onClick={() =>
+                                        act('cancel_flea_listing', {
+                                          listing_id: l.id,
+                                        })
+                                      }
+                                    />
+                                  ) : (
+                                    <Button
+                                      content="Купить"
+                                      color="good"
+                                      onClick={() =>
+                                        act('buy_flea_listing', {
+                                          listing_id: l.id,
+                                        })
+                                      }
+                                    />
+                                  )}
+                                </Flex>
+                              </Flex>
+                            </Stack.Item>
+                          ))}
+                        </Stack>
+                      )}
+                    </Section>
+                  </Stack.Item>
+                </Stack>
+              )}
             </Stack.Item>
           )}
 
