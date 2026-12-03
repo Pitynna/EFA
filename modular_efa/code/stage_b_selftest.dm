@@ -52,6 +52,8 @@ SUBSYSTEM_DEF(efa_selftest)
 			efa_selftest_stage_c_full(failures)
 		if("stage_c_crash_recover")
 			efa_selftest_stage_c_crash_recover(failures)
+		if("stage_d_full")
+			efa_selftest_stage_d_full(failures)
 		else
 			failures += "unknown selftest mode: [mode]"
 

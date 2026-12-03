@@ -60,6 +60,15 @@
 	if(!ui)
 		ui = new(user, src, "EfaStash", name)
 		ui.open()
+	var/mob/living/carbon/human/efa_mercenary/merc = user
+	if(istype(merc))
+		merc.efa_inventory_open = TRUE
+
+/obj/structure/efa_stash_locker/ui_close(mob/user)
+	. = ..()
+	var/mob/living/carbon/human/efa_mercenary/merc = user
+	if(istype(merc))
+		merc.efa_inventory_open = FALSE
 
 /obj/structure/efa_stash_locker/ui_data(mob/user)
 	var/list/data = list(
