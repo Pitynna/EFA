@@ -262,6 +262,10 @@ SUBSYSTEM_DEF(efa_raids)
 	for(var/datum/efa_raid_participation/part in participants.Copy())
 		if(part.finished)
 			continue
+		// Never close the raid while a participant's finish transaction & return-home move is still sleeping on MySQL!
+		if(part.finishing)
+			active_count++
+			continue
 		if(QDELETED(part.mercenary))
 			finish_participant(part, EFA_OUTCOME_DIED, "Тело наёмника потеряно")
 			continue
@@ -347,12 +351,11 @@ SUBSYSTEM_DEF(efa_raids)
 		db_quest_items,
 		report
 	)
-	part.finishing = FALSE
 	if(!db_res["ok"])
+		part.finishing = FALSE
 		log_world("EFA finish_participant DB failed (part=[part.participation_id]): [db_res["error"]]")
 		return db_res
 
-	part.finished = TRUE
 	part.committed_outcome = db_res["committed_outcome"]
 
 	// Stage F: transfer any teammate items looted and carried out with exact single-instance IDs.
@@ -368,10 +371,12 @@ SUBSYSTEM_DEF(efa_raids)
 	if(part.shelter)
 		part.shelter.last_raid_report = report
 
+	// Move mercenary safely back to shelter BEFORE marking part.finished = TRUE / closing the raid reservation!
 	var/mob/living/carbon/human/efa_mercenary/merc = part.mercenary
 	if(!QDELETED(merc))
 		clear_spectators_for_target(merc)
 		merc.efa_stop_carry_ally()
+		merc.efa_inventory_open = FALSE
 		if(merc.active_raid_part == part)
 			merc.active_raid_part = null
 		// Return home safely (answer #47: at home you do not die; revive test body cleanly on return).
@@ -389,10 +394,13 @@ SUBSYSTEM_DEF(efa_raids)
 		if(merc.client && part.shelter && part.shelter.raid_door)
 			part.shelter.raid_door.open_report_ui(merc)
 
-	// Close raid immediately when no live participants remain.
+	part.finished = TRUE
+	part.finishing = FALSE
+
+	// Close raid immediately when no live or finishing participants remain.
 	var/any_live = FALSE
 	for(var/datum/efa_raid_participation/other in participants)
-		if(!other.finished)
+		if(!other.finished || other.finishing)
 			any_live = TRUE
 			break
 	if(!any_live)
@@ -406,6 +414,16 @@ SUBSYSTEM_DEF(efa_raids)
 	closed = TRUE
 	clear_spectators_for_target(null)
 	mark_living_bot_held_items_in_db()
+
+	// Defensive safety sweep: ensure NO mercenary is still standing inside the raid reservation before releasing turfs!
+	if(reservation)
+		var/datum/game_mode/efa_shelter/mode = SSticker?.mode
+		for(var/turf/T in reservation.reserved_turfs)
+			for(var/mob/living/carbon/human/efa_mercenary/stranded in T)
+				var/datum/efa_shelter/sh = istype(mode) ? mode.shelters_by_ckey[stranded.ckey] : null
+				if(sh && sh.spawn_point)
+					stranded.forceMove(sh.spawn_point)
+					stranded.lastarea = get_area(stranded)
 
 	for(var/mob/living/carbon/human/efa_scav/bot in scavs)
 		if(!QDELETED(bot))
@@ -493,12 +511,16 @@ SUBSYSTEM_DEF(efa_raids)
 			combined += phantom
 	return combined
 
-/datum/efa_raid_participation/proc/try_store_loot(type_id, quantity = 1, durability = null, max_durability = null, prefer_secure = FALSE)
+/datum/efa_raid_participation/proc/try_store_loot(type_id, quantity = 1, durability = null, max_durability = null, prefer_secure = FALSE, explicit_target_slot = null)
 	var/datum/efa_item_def/def = efa_get_item_def(type_id)
 	if(!def)
 		return list("ok" = FALSE, "error" = "Неизвестный предмет.")
 
-	var/list/slot_order = prefer_secure ? list(EFA_SLOT_SECURE) : list(EFA_SLOT_BACK, EFA_SLOT_RIG, EFA_SLOT_SECURE)
+	var/list/slot_order
+	if(explicit_target_slot in list(EFA_SLOT_BACK, EFA_SLOT_RIG, EFA_SLOT_SECURE))
+		slot_order = list(explicit_target_slot)
+	else
+		slot_order = prefer_secure ? list(EFA_SLOT_SECURE) : list(EFA_SLOT_BACK, EFA_SLOT_RIG, EFA_SLOT_SECURE)
 	for(var/slot in slot_order)
 		var/datum/efa_item_instance/container = profile.get_equipped_item(slot)
 		if(!container)
@@ -654,7 +676,7 @@ SUBSYSTEM_DEF(efa_raids)
 /obj/effect/efa_extract_zone
 	name = "Зона эвакуации (Восточный выход)"
 	desc = "Встаньте сюда и подождите 5 секунд для гарантированной эвакуации в убежище."
-	icon = 'icons/turf/overlays.dmi'
+	icon = 'icons/turf/areas.dmi'
 	icon_state = "green"
 	alpha = 110
 	anchored = TRUE
@@ -664,8 +686,8 @@ SUBSYSTEM_DEF(efa_raids)
 /obj/item/efa_raid_loot
 	name = "Рейдовая находка"
 	desc = "Клик — забрать в рюкзак/разгрузку. Alt+клик — убрать напрямую в защищённый контейнер 2×2."
-	icon = 'icons/obj/items/items.dmi'
-	icon_state = "toolbox_gold"
+	icon = 'icons/obj/items/storage/toolbox.dmi'
+	icon_state = "yellow"
 	var/efa_type_id = "raid_key_test"
 	var/efa_quantity = 1
 	var/datum/efa_raid_instance/raid

@@ -60,7 +60,7 @@
 
 SUBSYSTEM_DEF(efa_squads)
 	name = "EFA Squads"
-	flags = SS_NO_FIRE
+	flags = SS_NO_FIRE | SS_NO_INIT
 	var/squad_seq = 0
 	var/list/datum/efa_squad/squads_by_id = list()
 	var/list/datum/efa_squad/squad_by_ckey = list()

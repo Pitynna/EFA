@@ -625,7 +625,7 @@ GLOBAL_LIST_INIT(efa_weapon_mod_defs, list(
 	name = "Оружейный верстак"
 	desc = "Сборка и модификация оружия дома: совместимость деталей, конфликты, характеристики и сохранённые пресеты."
 	icon = 'icons/obj/structures/tables.dmi'
-	icon_state = "reinforced"
+	icon_state = "reinftable"
 	density = TRUE
 	anchored = TRUE
 	var/datum/efa_shelter/shelter
@@ -688,8 +688,8 @@ GLOBAL_LIST_INIT(efa_weapon_mod_defs, list(
 /obj/structure/efa_generator
 	name = "Генератор и стройка убежища"
 	desc = "Управление генератором (топливо), улучшением склада и производством на верстаке в реальном времени."
-	icon = 'icons/obj/structures/machinery/power.dmi'
-	icon_state = "generator"
+	icon = 'icons/obj/structures/machinery/field_generator.dmi'
+	icon_state = "Field_Gen"
 	density = TRUE
 	anchored = TRUE
 	var/datum/efa_shelter/shelter

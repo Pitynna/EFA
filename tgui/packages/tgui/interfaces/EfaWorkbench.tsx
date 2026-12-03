@@ -1,17 +1,9 @@
 import React, { useMemo, useState } from 'react';
 
 import { useBackend } from '../backend';
-import {
-  Box,
-  Button,
-  Flex,
-  Input,
-  NoticeBox,
-  ProgressBar,
-  Section,
-  Stack,
-} from '../components';
+import { Box, Button, Input, NoticeBox, ProgressBar } from '../components';
 import { Window } from '../layouts';
+import { EFT, eftBadgeStyle, eftCardStyle, eftPanelStyle } from './efaTheme';
 
 type WeaponModDef = {
   type_id: string;
@@ -67,9 +59,7 @@ export const EfaWorkbench = () => {
     const conflicts: string[] = [];
     for (const id of selectedMods) {
       const m = mods.find((x) => x.type_id === id);
-      if (!m) {
-        continue;
-      }
+      if (!m) continue;
       ergo += m.ergo_delta;
       recoil += m.recoil_delta;
       accuracy += m.accuracy_delta;
@@ -92,150 +82,205 @@ export const EfaWorkbench = () => {
   return (
     <Window
       title={`EFA · Оружейный верстак (${base_weapon})`}
-      width={640}
-      height={580}
+      width={660}
+      height={600}
     >
-      <Window.Content scrollable>
-        <Stack vertical>
-          {(last_error || last_message) && (
-            <Stack.Item>
-              {last_error ? (
-                <NoticeBox danger>{last_error}</NoticeBox>
-              ) : (
-                <NoticeBox success>{last_message}</NoticeBox>
-              )}
-            </Stack.Item>
-          )}
+      <Window.Content
+        scrollable
+        style={{ backgroundColor: EFT.bg, color: EFT.text, padding: '12px' }}
+      >
+        {last_error && (
+          <div style={{ marginBottom: '10px' }}>
+            <NoticeBox danger>{last_error}</NoticeBox>
+          </div>
+        )}
+        {!last_error && last_message && (
+          <div
+            style={eftPanelStyle({
+              marginBottom: '10px',
+              borderColor: EFT.olive,
+              color: EFT.olive,
+            })}
+          >
+            {last_message}
+          </div>
+        )}
 
-          {preview.conflicts.length > 0 && (
-            <Stack.Item>
-              <NoticeBox danger>
-                <b>Конфликт деталей:</b> {preview.conflicts.join(' ')}
-              </NoticeBox>
-            </Stack.Item>
-          )}
+        {preview.conflicts.length > 0 && (
+          <div style={{ marginBottom: '10px' }}>
+            <NoticeBox danger>
+              <b>Конфликт деталей:</b> {preview.conflicts.join(' ')}
+            </NoticeBox>
+          </div>
+        )}
 
-          <Stack.Item>
-            <Section title="Модули (выберите совместимую конфигурацию)">
-              <Stack vertical>
-                {mods.map((m) => {
-                  const active = selectedMods.includes(m.type_id);
-                  return (
-                    <Stack.Item key={m.type_id}>
-                      <Flex
-                        justify="space-between"
-                        align="center"
-                        p={0.75}
-                        style={{
-                          backgroundColor: active ? '#223344' : '#1a2028',
-                          border: active
-                            ? '1px solid #63b3ed'
-                            : '1px solid #2d3748',
-                          borderRadius: '4px',
-                        }}
-                      >
-                        <Box>
-                          <b>{m.name}</b> ({m.slot})
-                          <Box fontSize="11px" color="#a0aec0">
-                            Эргономика: {m.ergo_delta >= 0 ? '+' : ''}
-                            {m.ergo_delta} · Отдача:{' '}
-                            {m.recoil_delta >= 0 ? '+' : ''}
-                            {m.recoil_delta} · Точность:{' '}
-                            {m.accuracy_delta >= 0 ? '+' : ''}
-                            {m.accuracy_delta}
-                          </Box>
-                        </Box>
-                        <Button
-                          content={active ? 'Снять' : 'Установить'}
-                          selected={active}
-                          onClick={() => toggleMod(m.type_id)}
-                        />
-                      </Flex>
-                    </Stack.Item>
-                  );
-                })}
-              </Stack>
-            </Section>
-          </Stack.Item>
-
-          <Stack.Item>
-            <Section title="Характеристики (до → после)">
-              <Stack vertical>
-                <Stack.Item>
-                  <Box fontSize="12px">
-                    Эргономика: 52 → <b>{preview.ergo}</b>
-                  </Box>
-                  <ProgressBar
-                    value={preview.ergo}
-                    maxValue={100}
-                    color="good"
-                  />
-                </Stack.Item>
-                <Stack.Item>
-                  <Box fontSize="12px">
-                    Отдача (ниже — лучше): 85 → <b>{preview.recoil}</b>
-                  </Box>
-                  <ProgressBar
-                    value={preview.recoil}
-                    maxValue={150}
-                    color={preview.recoil <= 75 ? 'good' : 'average'}
-                  />
-                </Stack.Item>
-                <Stack.Item>
-                  <Box fontSize="12px">
-                    Точность: 60 → <b>{preview.accuracy}</b>
-                  </Box>
-                  <ProgressBar
-                    value={preview.accuracy}
-                    maxValue={100}
-                    color="good"
-                  />
-                </Stack.Item>
-              </Stack>
-            </Section>
-          </Stack.Item>
-
-          <Stack.Item>
-            <Section title="Сохранённые сборки (пресеты)">
-              <Flex gap={1} mb={1}>
-                <Input
-                  value={presetName}
-                  width="240px"
-                  onInput={(_, val) => setPresetName(val)}
-                />
-                <Button
-                  content="Сохранить сборку"
-                  color="good"
-                  disabled={preview.conflicts.length > 0}
-                  onClick={() =>
-                    act('save_preset', {
-                      preset_name: presetName,
-                      modules: selectedMods,
-                    })
-                  }
-                />
-              </Flex>
-              {presets.length > 0 ? (
-                <Flex gap={0.5} wrap>
-                  {presets.map((p) => (
-                    <Button
-                      key={p.id}
-                      content={`${p.preset_name} (${p.modules?.length || 0} мод.)`}
-                      onClick={() => {
-                        setPresetName(p.preset_name);
-                        setSelectedMods(p.modules || []);
+        <div style={eftPanelStyle({ marginBottom: '10px' })}>
+          <div
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              letterSpacing: '0.7px',
+              color: EFT.gold,
+              textTransform: 'uppercase',
+              marginBottom: '8px',
+              borderBottom: `1px solid ${EFT.border}`,
+              paddingBottom: '5px',
+            }}
+          >
+            Модули для {base_weapon}
+          </div>
+          {mods.map((m) => {
+            const active = selectedMods.includes(m.type_id);
+            return (
+              <div
+                key={m.type_id}
+                style={eftCardStyle(
+                  active,
+                  active ? EFT.gold : EFT.borderBright,
+                  {
+                    marginBottom: '6px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  },
+                )}
+              >
+                <div>
+                  <div style={{ marginBottom: '3px' }}>
+                    <span
+                      style={{
+                        fontWeight: 700,
+                        fontSize: '13px',
+                        marginRight: '8px',
                       }}
-                    />
-                  ))}
-                </Flex>
-              ) : (
-                <Box fontSize="12px" color="#718096">
-                  Сохранённых сборок пока нет.
-                </Box>
-              )}
-            </Section>
-          </Stack.Item>
-        </Stack>
+                    >
+                      {m.name}
+                    </span>
+                    <span style={eftBadgeStyle(EFT.info, EFT.bg)}>
+                      {m.slot}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '11px', color: EFT.textMuted }}>
+                    Эргономика: {m.ergo_delta >= 0 ? '+' : ''}
+                    {m.ergo_delta} · Отдача: {m.recoil_delta >= 0 ? '+' : ''}
+                    {m.recoil_delta} · Точность:{' '}
+                    {m.accuracy_delta >= 0 ? '+' : ''}
+                    {m.accuracy_delta}
+                  </div>
+                </div>
+                <Button
+                  content={active ? 'Снять' : 'Установить'}
+                  selected={active}
+                  onClick={() => toggleMod(m.type_id)}
+                />
+              </div>
+            );
+          })}
+        </div>
+
+        <div style={eftPanelStyle({ marginBottom: '10px' })}>
+          <div
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              letterSpacing: '0.7px',
+              color: EFT.textMuted,
+              textTransform: 'uppercase',
+              marginBottom: '8px',
+              borderBottom: `1px solid ${EFT.border}`,
+              paddingBottom: '5px',
+            }}
+          >
+            Характеристики (база → сборка)
+          </div>
+          <div style={{ marginBottom: '8px' }}>
+            <div style={{ fontSize: '12px', marginBottom: '3px' }}>
+              Эргономика: 52 → <b style={{ color: EFT.gold }}>{preview.ergo}</b>
+            </div>
+            <ProgressBar value={preview.ergo} maxValue={100} color="good" />
+          </div>
+          <div style={{ marginBottom: '8px' }}>
+            <div style={{ fontSize: '12px', marginBottom: '3px' }}>
+              Отдача (ниже — лучше): 85 →{' '}
+              <b style={{ color: EFT.gold }}>{preview.recoil}</b>
+            </div>
+            <ProgressBar
+              value={preview.recoil}
+              maxValue={150}
+              color={preview.recoil <= 75 ? 'good' : 'average'}
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: '12px', marginBottom: '3px' }}>
+              Точность: 60 →{' '}
+              <b style={{ color: EFT.gold }}>{preview.accuracy}</b>
+            </div>
+            <ProgressBar value={preview.accuracy} maxValue={100} color="good" />
+          </div>
+        </div>
+
+        <div style={eftPanelStyle()}>
+          <div
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              letterSpacing: '0.7px',
+              color: EFT.textMuted,
+              textTransform: 'uppercase',
+              marginBottom: '8px',
+              borderBottom: `1px solid ${EFT.border}`,
+              paddingBottom: '5px',
+            }}
+          >
+            Сохранённые пресеты
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              marginBottom: '10px',
+            }}
+          >
+            <div style={{ marginRight: '8px' }}>
+              <Input
+                value={presetName}
+                width="260px"
+                onInput={(_, val) => setPresetName(val)}
+              />
+            </div>
+            <Button
+              content="Сохранить сборку"
+              color="good"
+              disabled={preview.conflicts.length > 0}
+              onClick={() =>
+                act('save_preset', {
+                  preset_name: presetName,
+                  modules: selectedMods,
+                })
+              }
+            />
+          </div>
+          {presets.length > 0 ? (
+            <div>
+              {presets.map((p) => (
+                <Button
+                  key={p.id}
+                  content={`${p.preset_name} (${p.modules?.length || 0} мод.)`}
+                  mr={0.5}
+                  mb={0.5}
+                  onClick={() => {
+                    setPresetName(p.preset_name);
+                    setSelectedMods(p.modules || []);
+                  }}
+                />
+              ))}
+            </div>
+          ) : (
+            <Box fontSize="11px" color={EFT.textDim}>
+              Сохранённых сборок пока нет.
+            </Box>
+          )}
+        </div>
       </Window.Content>
     </Window>
   );

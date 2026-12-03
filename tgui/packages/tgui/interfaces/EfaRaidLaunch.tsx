@@ -2,17 +2,9 @@ import { BooleanLike } from 'common/react';
 import React, { useState } from 'react';
 
 import { useBackend } from '../backend';
-import {
-  Box,
-  Button,
-  Flex,
-  Input,
-  LabeledList,
-  NoticeBox,
-  Section,
-  Stack,
-} from '../components';
+import { Box, Button, Input, LabeledList, NoticeBox } from '../components';
 import { Window } from '../layouts';
+import { EFT, eftBadgeStyle, eftCardStyle, eftPanelStyle } from './efaTheme';
 
 type RaidMapOption = {
   id: string;
@@ -115,272 +107,357 @@ export const EfaRaidLaunch = () => {
   };
 
   return (
-    <Window title="EFA · Выход в рейд и отряд" width={580} height={640}>
-      <Window.Content scrollable>
-        <Stack vertical fill>
-          {!!pending_crash_notice && (
-            <Stack.Item>
-              <NoticeBox>
-                <Stack vertical>
-                  <Stack.Item>
-                    <b>Откат после сбоя сервера:</b> незавершённый рейд был
-                    отменён. Наёмник возвращён в убежище живым со снаряжением и
-                    содержимым защищённого контейнера на момент входа (без
-                    добычи того рейда).
-                  </Stack.Item>
-                  <Stack.Item>
+    <Window title="EFA · Выход в рейд и отряд" width={620} height={660}>
+      <Window.Content
+        scrollable
+        style={{ backgroundColor: EFT.bg, color: EFT.text, padding: '12px' }}
+      >
+        {!!pending_crash_notice && (
+          <div
+            style={eftPanelStyle({
+              marginBottom: '10px',
+              borderColor: EFT.gold,
+            })}
+          >
+            <div style={{ fontSize: '12px', marginBottom: '8px' }}>
+              <b style={{ color: EFT.gold }}>Откат после сбоя сервера:</b>{' '}
+              незавершённый рейд отменён. Наёмник возвращён в убежище живым со
+              снаряжением и защищённым контейнером на момент входа.
+            </div>
+            <Button content="Понятно" onClick={() => act('ack_crash_notice')} />
+          </div>
+        )}
+
+        {last_error && (
+          <div style={{ marginBottom: '10px' }}>
+            <NoticeBox danger>{last_error}</NoticeBox>
+          </div>
+        )}
+
+        {/* Loadout Summary */}
+        <div style={eftPanelStyle({ marginBottom: '10px' })}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '8px',
+              borderBottom: `1px solid ${EFT.border}`,
+              paddingBottom: '5px',
+            }}
+          >
+            <span
+              style={{
+                fontSize: '12px',
+                fontWeight: 700,
+                color: EFT.gold,
+                letterSpacing: '0.6px',
+                textTransform: 'uppercase',
+              }}
+            >
+              Снаряжение: {mercenary_name}
+            </span>
+            {!!has_last_report && (
+              <Button
+                content="Отчёт прошлого рейда"
+                onClick={() => act('view_last_report')}
+              />
+            )}
+          </div>
+          <LabeledList>
+            <LabeledList.Item label="Рюкзак">{equipped_back}</LabeledList.Item>
+            <LabeledList.Item label="Разгрузка">
+              {equipped_rig}
+            </LabeledList.Item>
+            <LabeledList.Item label="Подсумок (2×2)">
+              {equipped_secure}
+            </LabeledList.Item>
+            <LabeledList.Item label="Квестовые дома">
+              {quest_stash_count} шт.
+            </LabeledList.Item>
+          </LabeledList>
+        </div>
+
+        {/* Squad Lobby */}
+        <div style={eftPanelStyle({ marginBottom: '10px' })}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '8px',
+              borderBottom: `1px solid ${EFT.border}`,
+              paddingBottom: '5px',
+            }}
+          >
+            <span
+              style={{
+                fontSize: '11px',
+                fontWeight: 700,
+                color: EFT.textMuted,
+                letterSpacing: '0.7px',
+                textTransform: 'uppercase',
+              }}
+            >
+              {squad
+                ? `Отряд #${squad.squad_id} · ${squad.members.length} / ${squad.max_size}`
+                : 'Кооперативный отряд (до 5 человек)'}
+            </span>
+            {squad ? (
+              <Button
+                content={isLeader ? 'Распустить отряд' : 'Выйти из отряда'}
+                color="bad"
+                onClick={() => act('squad_leave')}
+              />
+            ) : (
+              <Button
+                content="Создать отряд"
+                color="good"
+                onClick={() =>
+                  act('squad_create', {
+                    map_id: activeMapId,
+                    duration_seconds: activeDuration,
+                  })
+                }
+              />
+            )}
+          </div>
+
+          {!squad && squad_invites.length > 0 && (
+            <div>
+              {squad_invites.map((inv) => (
+                <div
+                  key={inv.squad_id}
+                  style={eftCardStyle(false, EFT.gold, {
+                    marginBottom: '6px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  })}
+                >
+                  <div>
+                    Приглашение от <b>{inv.leader_name}</b> ({inv.member_count}{' '}
+                    уч.)
+                  </div>
+                  <div>
                     <Button
-                      content="Понятно"
-                      onClick={() => act('ack_crash_notice')}
+                      content="Принять"
+                      color="good"
+                      mr={0.5}
+                      onClick={() =>
+                        act('squad_accept', { squad_id: inv.squad_id })
+                      }
                     />
-                  </Stack.Item>
-                </Stack>
-              </NoticeBox>
-            </Stack.Item>
+                    <Button
+                      content="Отклонить"
+                      onClick={() =>
+                        act('squad_decline', { squad_id: inv.squad_id })
+                      }
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
 
-          {last_error && (
-            <Stack.Item>
-              <NoticeBox danger>{last_error}</NoticeBox>
-            </Stack.Item>
+          {!squad && squad_invites.length === 0 && (
+            <Box fontSize="11px" color={EFT.textDim}>
+              Соберите отряд для совместной вылазки в одну копию локации или
+              выйдите в одиночный рейд ниже.
+            </Box>
           )}
 
-          <Stack.Item>
-            <Section
-              title={`Снаряжение наёмника: ${mercenary_name}`}
-              buttons={
-                !!has_last_report && (
-                  <Button
-                    content="Отчёт прошлого рейда"
-                    onClick={() => act('view_last_report')}
-                  />
-                )
-              }
-            >
-              <LabeledList>
-                <LabeledList.Item label="Спина (Рюкзак)">
-                  {equipped_back}
-                </LabeledList.Item>
-                <LabeledList.Item label="Разгрузка">
-                  {equipped_rig}
-                </LabeledList.Item>
-                <LabeledList.Item label="Защищённый (2×2)">
-                  {equipped_secure}
-                </LabeledList.Item>
-                <LabeledList.Item label="Квестовые дома">
-                  {quest_stash_count} шт.
-                </LabeledList.Item>
-              </LabeledList>
-            </Section>
-          </Stack.Item>
-
-          <Stack.Item>
-            <Section
-              title={
-                squad
-                  ? `Отряд #${squad.squad_id} (${squad.members.length}/${squad.max_size})`
-                  : 'Кооперативный отряд (до 5 человек)'
-              }
-              buttons={
-                squad ? (
-                  <Button
-                    content={isLeader ? 'Распустить отряд' : 'Выйти из отряда'}
-                    color="bad"
-                    onClick={() => act('squad_leave')}
-                  />
-                ) : (
-                  <Button
-                    content="Создать отряд"
-                    color="good"
-                    onClick={() =>
-                      act('squad_create', {
-                        map_id: activeMapId,
-                        duration_seconds: activeDuration,
-                      })
-                    }
-                  />
-                )
-              }
-            >
-              {!squad && squad_invites.length > 0 && (
-                <Stack vertical mb={1}>
-                  {squad_invites.map((inv) => (
-                    <Stack.Item key={inv.squad_id}>
-                      <Flex justify="space-between" align="center">
-                        <Box>
-                          Приглашение от <b>{inv.leader_name}</b> (участников:{' '}
-                          {inv.member_count})
-                        </Box>
-                        <Flex gap={1}>
-                          <Button
-                            content="Принять"
-                            color="good"
-                            onClick={() =>
-                              act('squad_accept', { squad_id: inv.squad_id })
-                            }
-                          />
-                          <Button
-                            content="Отклонить"
-                            onClick={() =>
-                              act('squad_decline', { squad_id: inv.squad_id })
-                            }
-                          />
-                        </Flex>
-                      </Flex>
-                    </Stack.Item>
-                  ))}
-                </Stack>
-              )}
-
-              {!squad && squad_invites.length === 0 && (
-                <Box color="#a0aec0" fontSize="12px">
-                  Создайте отряд для совместного выхода в одну копию рейда или
-                  используйте одиночный выход ниже.
-                </Box>
-              )}
-
-              {squad && (
-                <Stack vertical>
-                  {squad.members.map((m) => (
-                    <Stack.Item key={m.ckey}>
-                      <Flex justify="space-between" align="center">
-                        <Box>
-                          <b>{m.name}</b>{' '}
-                          <span style={{ color: '#a0aec0', fontSize: '11px' }}>
-                            ({m.ckey}
-                            {m.is_leader ? ' · лидер' : ''})
-                          </span>
-                        </Box>
-                        <Box color={m.ready ? '#9ae6b4' : '#fbd38d'} bold>
-                          {m.ready ? 'Готов' : 'Не готов'}
-                        </Box>
-                      </Flex>
-                    </Stack.Item>
-                  ))}
-
-                  {isLeader && (
-                    <Stack.Item>
-                      <Flex gap={1} align="center" mt={0.5}>
-                        <Input
-                          value={inviteCkey}
-                          placeholder="ckey друга"
-                          width="180px"
-                          onInput={(_, value) => setInviteCkey(value)}
-                        />
-                        <Button
-                          content="Пригласить"
-                          onClick={() => {
-                            if (inviteCkey.trim()) {
-                              act('squad_invite', { target_ckey: inviteCkey });
-                              setInviteCkey('');
-                            }
-                          }}
-                        />
-                      </Flex>
-                    </Stack.Item>
+          {squad && (
+            <div>
+              {squad.members.map((m) => (
+                <div
+                  key={m.ckey}
+                  style={eftCardStyle(
+                    false,
+                    m.ready ? EFT.olive : EFT.borderBright,
+                    {
+                      marginBottom: '5px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    },
                   )}
+                >
+                  <div>
+                    <b>{m.name}</b>{' '}
+                    <span style={{ color: EFT.textMuted, fontSize: '11px' }}>
+                      ({m.ckey}
+                      {m.is_leader ? ' · лидер' : ''})
+                    </span>
+                  </div>
+                  <span
+                    style={eftBadgeStyle(
+                      m.ready ? EFT.olive : EFT.gold,
+                      m.ready ? EFT.oliveBg : EFT.goldBg,
+                    )}
+                  >
+                    {m.ready ? 'ГОТОВ' : 'ОЖИДАНИЕ'}
+                  </span>
+                </div>
+              ))}
 
-                  <Stack.Item>
-                    <Flex justify="space-between" align="center" mt={0.5}>
-                      <Button
-                        content={
-                          selfMember?.ready ? 'Снять готовность' : 'Готов'
-                        }
-                        selected={!!selfMember?.ready}
-                        onClick={() =>
-                          act('squad_ready', {
-                            ready: selfMember?.ready ? 0 : 1,
-                          })
-                        }
-                      />
-                      {isLeader && (
-                        <Button
-                          content="Запустить рейд отрядом"
-                          color="good"
-                          disabled={!squad.all_ready}
-                          onClick={() => act('squad_launch')}
-                        />
-                      )}
-                    </Flex>
-                  </Stack.Item>
-                </Stack>
+              {isLeader && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    marginTop: '8px',
+                    marginBottom: '8px',
+                  }}
+                >
+                  <div style={{ marginRight: '8px' }}>
+                    <Input
+                      value={inviteCkey}
+                      placeholder="ckey друга"
+                      width="190px"
+                      onInput={(_, value) => setInviteCkey(value)}
+                    />
+                  </div>
+                  <Button
+                    content="Пригласить в отряд"
+                    onClick={() => {
+                      if (inviteCkey.trim()) {
+                        act('squad_invite', { target_ckey: inviteCkey });
+                        setInviteCkey('');
+                      }
+                    }}
+                  />
+                </div>
               )}
-            </Section>
-          </Stack.Item>
 
-          <Stack.Item grow>
-            <Section title="Выбор локации и ориентиры выходов">
-              <Flex gap={1} mb={1.5} wrap>
-                {maps.map((m) => (
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginTop: '6px',
+                }}
+              >
+                <Button
+                  content={selfMember?.ready ? 'Снять готовность' : 'Готов'}
+                  selected={!!selfMember?.ready}
+                  onClick={() =>
+                    act('squad_ready', { ready: selfMember?.ready ? 0 : 1 })
+                  }
+                />
+                {isLeader && (
                   <Button
-                    key={m.id}
-                    content={m.name}
-                    selected={selectedMap?.id === m.id}
-                    disabled={!!squad && !isLeader}
-                    onClick={() => handleSelectMap(m.id)}
-                  />
-                ))}
-              </Flex>
-
-              {selectedMap && (
-                <Stack vertical>
-                  <Stack.Item>
-                    <Box color="#cbd5e0">{selectedMap.description}</Box>
-                  </Stack.Item>
-                  <Stack.Item>
-                    <Box
-                      p={1}
-                      style={{
-                        backgroundColor: '#1b2430',
-                        border: '1px solid #35475c',
-                        borderRadius: '4px',
-                      }}
-                    >
-                      <Box bold color="#90cdf4" mb={0.5}>
-                        Ориентиры выходов (в рейде видны только названия):
-                      </Box>
-                      <Box color="#e2e8f0">{selectedMap.landmarks}</Box>
-                    </Box>
-                  </Stack.Item>
-                </Stack>
-              )}
-            </Section>
-          </Stack.Item>
-
-          <Stack.Item>
-            <Section title="Длительность рейда и одиночный тест">
-              <Flex gap={1} align="center" justify="space-between">
-                <Flex gap={1}>
-                  <Button
-                    content="60 минут (стандарт)"
-                    selected={activeDuration === 3600}
-                    disabled={!!squad && !isLeader}
-                    onClick={() => handleSelectDuration(3600)}
-                  />
-                  <Button
-                    content="2 минуты (тест)"
-                    selected={activeDuration === 120}
-                    disabled={!!squad && !isLeader}
-                    onClick={() => handleSelectDuration(120)}
-                  />
-                </Flex>
-                {!squad && (
-                  <Button
-                    content="Выйти одному"
+                    content="Запустить рейд отрядом"
                     color="good"
-                    fontSize="14px"
-                    onClick={() =>
-                      act('start_raid', {
-                        map_id: activeMapId,
-                        duration_seconds: activeDuration,
-                      })
-                    }
+                    disabled={!squad.all_ready}
+                    onClick={() => act('squad_launch')}
                   />
                 )}
-              </Flex>
-            </Section>
-          </Stack.Item>
-        </Stack>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Location Selection */}
+        <div style={eftPanelStyle({ marginBottom: '10px' })}>
+          <div
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              color: EFT.textMuted,
+              letterSpacing: '0.7px',
+              textTransform: 'uppercase',
+              marginBottom: '8px',
+              borderBottom: `1px solid ${EFT.border}`,
+              paddingBottom: '5px',
+            }}
+          >
+            Выбор локации и ориентиры выходов
+          </div>
+          <div style={{ marginBottom: '10px' }}>
+            {maps.map((m) => (
+              <Button
+                key={m.id}
+                content={m.name}
+                selected={selectedMap?.id === m.id}
+                disabled={!!squad && !isLeader}
+                mr={0.75}
+                mb={0.5}
+                onClick={() => handleSelectMap(m.id)}
+              />
+            ))}
+          </div>
+
+          {selectedMap && (
+            <div>
+              <div
+                style={{
+                  fontSize: '12px',
+                  color: EFT.text,
+                  marginBottom: '8px',
+                }}
+              >
+                {selectedMap.description}
+              </div>
+              <div style={eftCardStyle(false, EFT.gold)}>
+                <div
+                  style={{
+                    fontSize: '10px',
+                    fontWeight: 700,
+                    color: EFT.gold,
+                    textTransform: 'uppercase',
+                    marginBottom: '4px',
+                  }}
+                >
+                  Ориентиры выходов (в рейде видны только названия)
+                </div>
+                <div style={{ fontSize: '12px', color: EFT.text }}>
+                  {selectedMap.landmarks}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Duration & Launch */}
+        <div style={eftPanelStyle()}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <div>
+              <Button
+                content="60 минут (стандарт)"
+                selected={activeDuration === 3600}
+                disabled={!!squad && !isLeader}
+                mr={0.75}
+                onClick={() => handleSelectDuration(3600)}
+              />
+              <Button
+                content="2 минуты (тест)"
+                selected={activeDuration === 120}
+                disabled={!!squad && !isLeader}
+                onClick={() => handleSelectDuration(120)}
+              />
+            </div>
+            {!squad && (
+              <Button
+                content="ВЫЙТИ В РЕЙД"
+                color="good"
+                fontSize="13px"
+                onClick={() =>
+                  act('start_raid', {
+                    map_id: activeMapId,
+                    duration_seconds: activeDuration,
+                  })
+                }
+              />
+            )}
+          </div>
+        </div>
       </Window.Content>
     </Window>
   );

@@ -2,18 +2,9 @@ import { BooleanLike } from 'common/react';
 import React, { useState } from 'react';
 
 import { useBackend } from '../backend';
-import {
-  Box,
-  Button,
-  Flex,
-  Input,
-  NoticeBox,
-  ProgressBar,
-  Section,
-  Stack,
-  Tabs,
-} from '../components';
+import { Box, Button, Input, NoticeBox, ProgressBar } from '../components';
 import { Window } from '../layouts';
+import { EFT, eftBadgeStyle, eftCardStyle, eftPanelStyle } from './efaTheme';
 
 type QuestRow = {
   id: string;
@@ -123,6 +114,26 @@ const SKILL_NAMES: Record<string, string> = {
   crafting: 'Производство (домашний)',
 };
 
+const TABS: {
+  id:
+    | 'quests'
+    | 'dailies'
+    | 'shop'
+    | 'insurance'
+    | 'flea'
+    | 'skills'
+    | 'messages';
+  label: string;
+}[] = [
+  { id: 'quests', label: 'Задания' },
+  { id: 'dailies', label: 'Ежедневки' },
+  { id: 'shop', label: 'Завхоз' },
+  { id: 'insurance', label: 'Страховка' },
+  { id: 'flea', label: 'Барахолка' },
+  { id: 'skills', label: 'Навыки' },
+  { id: 'messages', label: 'Чат' },
+];
+
 export const EfaTrader = () => {
   const { act, data } = useBackend<EfaTraderData>();
   const {
@@ -143,7 +154,7 @@ export const EfaTrader = () => {
   } = data;
 
   const [tab, setTab] = useState<
-    'quests' | 'shop' | 'skills' | 'messages' | 'insurance' | 'flea' | 'dailies'
+    'quests' | 'dailies' | 'shop' | 'insurance' | 'flea' | 'skills' | 'messages'
   >('quests');
   const [recipientCkey, setRecipientCkey] = useState<string>('');
   const [msgBody, setMsgBody] = useState<string>('');
@@ -152,512 +163,682 @@ export const EfaTrader = () => {
 
   return (
     <Window
-      title="EFA · Ноутбук связи, страховка и барахолка"
-      width={720}
-      height={600}
+      title="EFA · Ноутбук связи: Завхоз, страховка и барахолка"
+      width={740}
+      height={620}
     >
-      <Window.Content scrollable>
-        <Stack vertical fill>
-          <Stack.Item>
-            <Flex justify="space-between" align="center" mb={1} wrap>
-              <Tabs>
-                <Tabs.Tab
-                  selected={tab === 'quests'}
-                  onClick={() => setTab('quests')}
-                >
-                  Задания
-                </Tabs.Tab>
-                <Tabs.Tab
-                  selected={tab === 'dailies'}
-                  onClick={() => setTab('dailies')}
-                >
-                  Ежедневки
-                </Tabs.Tab>
-                <Tabs.Tab
-                  selected={tab === 'shop'}
-                  onClick={() => setTab('shop')}
-                >
-                  Завхоз
-                </Tabs.Tab>
-                <Tabs.Tab
-                  selected={tab === 'insurance'}
-                  onClick={() => setTab('insurance')}
-                >
-                  Страховка
-                </Tabs.Tab>
-                <Tabs.Tab
-                  selected={tab === 'flea'}
-                  onClick={() => setTab('flea')}
-                >
-                  Барахолка
-                </Tabs.Tab>
-                <Tabs.Tab
-                  selected={tab === 'skills'}
-                  onClick={() => setTab('skills')}
-                >
-                  Навыки
-                </Tabs.Tab>
-                <Tabs.Tab
-                  selected={tab === 'messages'}
-                  onClick={() => setTab('messages')}
-                >
-                  Чат ({direct_messages.length})
-                </Tabs.Tab>
-              </Tabs>
-              <Box bold color="#f6e05e" fontSize="14px">
-                {rubles.toLocaleString('ru-RU')} ₽
-              </Box>
-            </Flex>
-          </Stack.Item>
-
-          {(last_error || last_message) && (
-            <Stack.Item>
-              {last_error ? (
-                <NoticeBox danger>{last_error}</NoticeBox>
-              ) : (
-                <NoticeBox success>{last_message}</NoticeBox>
-              )}
-            </Stack.Item>
-          )}
-
-          {tab === 'quests' && (
-            <Stack.Item grow>
-              <Stack vertical>
-                {quests.map((q) => (
-                  <Stack.Item key={q.id}>
-                    <Section
-                      title={`${q.title} · ${q.progress_count} из ${q.target_count}`}
-                      buttons={
-                        <>
-                          {q.status === 'available' && (
-                            <Button
-                              content="Принять задание"
-                              color="good"
-                              onClick={() =>
-                                act('accept_quest', { quest_id: q.id })
-                              }
-                            />
-                          )}
-                          {q.status === 'accepted' && (
-                            <Button
-                              content="Сдать задание"
-                              color="good"
-                              disabled={!q.can_turn_in}
-                              onClick={() =>
-                                act('complete_quest', { quest_id: q.id })
-                              }
-                            />
-                          )}
-                          {q.status === 'completed' && (
-                            <Box color="#9ae6b4" bold>
-                              Выполнено
-                            </Box>
-                          )}
-                        </>
-                      }
-                    >
-                      <Box mb={1} color="#e2e8f0">
-                        {q.status === 'available' ? q.full_dialogue : q.brief}
-                      </Box>
-                      <Box fontSize="12px" color="#a0aec0">
-                        Награда:{' '}
-                        <b>{q.reward_rubles.toLocaleString('ru-RU')} ₽</b>,
-                        собранный АКСУ и постоянный доступ к покупке у Завхоза.
-                      </Box>
-                    </Section>
-                  </Stack.Item>
-                ))}
-              </Stack>
-            </Stack.Item>
-          )}
-
-          {tab === 'dailies' && (
-            <Stack.Item grow>
-              <Section
-                title="Личные ежедневные поручения (24 часа от принятия)"
-                buttons={
-                  <Button
-                    content="Взять ежедневку"
-                    color="good"
-                    onClick={() => act('accept_daily')}
-                  />
+      <Window.Content
+        scrollable
+        style={{ backgroundColor: EFT.bg, color: EFT.text, padding: '12px' }}
+      >
+        {/* Top Navigation + Wallet */}
+        <div
+          style={eftPanelStyle({
+            marginBottom: '10px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          })}
+        >
+          <div>
+            {TABS.map((t) => (
+              <Button
+                key={t.id}
+                content={
+                  t.id === 'messages'
+                    ? `${t.label} (${direct_messages.length})`
+                    : t.label
                 }
+                selected={tab === t.id}
+                mr={0.5}
+                mb={0.25}
+                onClick={() => setTab(t.id)}
+              />
+            ))}
+          </div>
+          <span
+            style={{
+              fontSize: '14px',
+              fontWeight: 700,
+              color: EFT.gold,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {rubles.toLocaleString('ru-RU')} ₽
+          </span>
+        </div>
+
+        {last_error && (
+          <div style={{ marginBottom: '10px' }}>
+            <NoticeBox danger>{last_error}</NoticeBox>
+          </div>
+        )}
+        {!last_error && last_message && (
+          <div
+            style={eftPanelStyle({
+              marginBottom: '10px',
+              borderColor: EFT.olive,
+              color: EFT.text,
+              fontSize: '12px',
+            })}
+          >
+            {last_message}
+          </div>
+        )}
+
+        {tab === 'quests' && (
+          <div>
+            {quests.map((q) => (
+              <div
+                key={q.id}
+                style={eftPanelStyle({
+                  marginBottom: '10px',
+                  borderLeft: `3px solid ${q.status === 'completed' ? EFT.olive : EFT.gold}`,
+                })}
               >
-                {daily_quests.length === 0 ? (
-                  <Box color="#a0aec0" fontSize="12px">
-                    Активных ежедневок нет. Срок 24 часа фиксируется сервером в
-                    момент принятия.
-                  </Box>
-                ) : (
-                  <Stack vertical>
-                    {daily_quests.map((dq) => (
-                      <Stack.Item key={dq.id}>
-                        <Flex
-                          justify="space-between"
-                          align="center"
-                          p={0.75}
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '8px',
+                  }}
+                >
+                  <div>
+                    <span
+                      style={{
+                        fontSize: '14px',
+                        fontWeight: 700,
+                        marginRight: '8px',
+                      }}
+                    >
+                      {q.title}
+                    </span>
+                    <span style={eftBadgeStyle(EFT.gold, EFT.goldBg)}>
+                      {q.progress_count} / {q.target_count}
+                    </span>
+                  </div>
+                  <div>
+                    {q.status === 'available' && (
+                      <Button
+                        content="Принять задание"
+                        color="good"
+                        onClick={() => act('accept_quest', { quest_id: q.id })}
+                      />
+                    )}
+                    {q.status === 'accepted' && (
+                      <Button
+                        content="Сдать задание"
+                        color="good"
+                        disabled={!q.can_turn_in}
+                        onClick={() =>
+                          act('complete_quest', { quest_id: q.id })
+                        }
+                      />
+                    )}
+                    {q.status === 'completed' && (
+                      <span style={eftBadgeStyle(EFT.olive, EFT.oliveBg)}>
+                        ВЫПОЛНЕНО
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    fontSize: '12px',
+                    color: EFT.text,
+                    marginBottom: '8px',
+                    lineHeight: '1.45',
+                  }}
+                >
+                  {q.status === 'available' ? q.full_dialogue : q.brief}
+                </div>
+                <div style={{ fontSize: '11px', color: EFT.textMuted }}>
+                  Награда:{' '}
+                  <b style={{ color: EFT.gold }}>
+                    {q.reward_rubles.toLocaleString('ru-RU')} ₽
+                  </b>
+                  , собранный АКСУ и постоянный доступ к покупке у Завхоза.
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === 'dailies' && (
+          <div style={eftPanelStyle()}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '8px',
+                borderBottom: `1px solid ${EFT.border}`,
+                paddingBottom: '5px',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  color: EFT.gold,
+                  textTransform: 'uppercase',
+                }}
+              >
+                Личные ежедневные поручения (24 ч от принятия)
+              </span>
+              <Button
+                content="Взять ежедневку"
+                color="good"
+                onClick={() => act('accept_daily')}
+              />
+            </div>
+            {daily_quests.length === 0 ? (
+              <Box fontSize="12px" color={EFT.textDim}>
+                Активных ежедневок нет.
+              </Box>
+            ) : (
+              daily_quests.map((dq) => (
+                <div
+                  key={dq.id}
+                  style={eftCardStyle(false, EFT.gold, {
+                    marginBottom: '6px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  })}
+                >
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: '13px' }}>
+                      {dq.title}
+                    </div>
+                    <div style={{ fontSize: '11px', color: EFT.textMuted }}>
+                      Статус: {dq.status} · до {dq.expires_at} · награда:{' '}
+                      <b style={{ color: EFT.gold }}>
+                        {dq.reward_rubles.toLocaleString('ru-RU')} ₽
+                      </b>
+                    </div>
+                  </div>
+                  {dq.status === 'accepted' && (
+                    <Button
+                      content="Сдать"
+                      color="good"
+                      onClick={() => act('complete_daily', { daily_id: dq.id })}
+                    />
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {tab === 'shop' && (
+          <div style={eftPanelStyle()}>
+            <div
+              style={{
+                fontSize: '11px',
+                fontWeight: 700,
+                color: EFT.gold,
+                textTransform: 'uppercase',
+                marginBottom: '8px',
+                borderBottom: `1px solid ${EFT.border}`,
+                paddingBottom: '5px',
+              }}
+            >
+              Ассортимент Завхоза (покупки без права барахолки)
+            </div>
+            {offers.map((o) => (
+              <div
+                key={o.id}
+                style={eftCardStyle(
+                  false,
+                  o.unlocked ? EFT.olive : EFT.border,
+                  {
+                    marginBottom: '6px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  },
+                )}
+              >
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '13px' }}>
+                    {o.name}
+                  </div>
+                  {!o.unlocked && (
+                    <div style={{ fontSize: '11px', color: EFT.danger }}>
+                      Откроется после сдачи «Забытого журнала»
+                    </div>
+                  )}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center' }}>
+                  <span
+                    style={{
+                      color: EFT.gold,
+                      fontWeight: 700,
+                      marginRight: '10px',
+                    }}
+                  >
+                    {o.price.toLocaleString('ru-RU')} ₽
+                  </span>
+                  <Button
+                    content="Купить"
+                    disabled={!o.unlocked || rubles < o.price}
+                    onClick={() => act('buy_offer', { offer_id: o.id })}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {tab === 'insurance' && (
+          <div>
+            <div style={eftPanelStyle({ marginBottom: '10px' })}>
+              <div
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  color: EFT.gold,
+                  textTransform: 'uppercase',
+                  marginBottom: '8px',
+                  borderBottom: `1px solid ${EFT.border}`,
+                  paddingBottom: '5px',
+                }}
+              >
+                Активные полисы и возвраты (хранение 3 дня после уведомления)
+              </div>
+              {insurance_policies.length === 0 ? (
+                <Box fontSize="12px" color={EFT.textDim}>
+                  Нет активных полисов или страховых возвратов.
+                </Box>
+              ) : (
+                insurance_policies.map((p) => (
+                  <div
+                    key={p.id}
+                    style={eftCardStyle(false, EFT.info, {
+                      marginBottom: '6px',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                    })}
+                  >
+                    <div>
+                      <b>{p.name}</b> (#{p.item_id}) ·{' '}
+                      <span style={{ color: EFT.textMuted }}>{p.status}</span>
+                      {p.claim_expires_at && (
+                        <span
                           style={{
-                            backgroundColor: '#1a2028',
-                            border: '1px solid #2d3748',
-                            borderRadius: '4px',
+                            color: EFT.textDim,
+                            fontSize: '11px',
+                            marginLeft: '6px',
                           }}
                         >
-                          <Box>
-                            <b>{dq.title}</b>
-                            <Box fontSize="11px" color="#a0aec0">
-                              Статус: {dq.status} · до {dq.expires_at} ·
-                              награда:{' '}
-                              {dq.reward_rubles.toLocaleString('ru-RU')} ₽
-                            </Box>
-                          </Box>
-                          {dq.status === 'accepted' && (
+                          (до {p.claim_expires_at})
+                        </span>
+                      )}
+                    </div>
+                    {p.status === 'ready_to_claim' && (
+                      <Button
+                        content="Забрать в схрон"
+                        color="good"
+                        onClick={() =>
+                          act('claim_insurance', { policy_id: p.id })
+                        }
+                      />
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div style={eftPanelStyle()}>
+              <div
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  color: EFT.textMuted,
+                  textTransform: 'uppercase',
+                  marginBottom: '8px',
+                }}
+              >
+                Застраховать предмет из схрона (3 000 ₽)
+              </div>
+              {stash_items.slice(0, 8).map((it) => (
+                <div
+                  key={it.id}
+                  style={eftCardStyle(false, EFT.borderBright, {
+                    marginBottom: '5px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  })}
+                >
+                  <span>
+                    {it.name} (#{it.id})
+                  </span>
+                  <Button
+                    content="Застраховать"
+                    onClick={() => act('insure_item', { item_id: it.id })}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {tab === 'flea' && (
+          <div>
+            {!flea_unlocked ? (
+              <div style={eftPanelStyle()}>
+                <div
+                  style={{
+                    fontSize: '13px',
+                    fontWeight: 700,
+                    color: EFT.gold,
+                    marginBottom: '6px',
+                  }}
+                >
+                  Барахолка закрыта
+                </div>
+                <div
+                  style={{
+                    fontSize: '12px',
+                    color: EFT.textMuted,
+                    marginBottom: '10px',
+                  }}
+                >
+                  Для доступа к барахолке отремонтируйте радиостанцию связи в
+                  убежище.
+                </div>
+                <Button
+                  content="Завершить ремонт радиостанции и открыть барахолку"
+                  color="good"
+                  onClick={() => act('unlock_flea')}
+                />
+              </div>
+            ) : (
+              <div>
+                <div style={eftPanelStyle({ marginBottom: '10px' })}>
+                  <div
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: EFT.gold,
+                      textTransform: 'uppercase',
+                      marginBottom: '8px',
+                    }}
+                  >
+                    Выставить предмет (до 3 лотов · 12 / 24 / 48 ч)
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      marginBottom: '8px',
+                    }}
+                  >
+                    <div style={{ marginRight: '8px' }}>
+                      <Input
+                        value={fleaPrice}
+                        placeholder="Цена ₽"
+                        width="120px"
+                        onInput={(_, val) => setFleaPrice(val)}
+                      />
+                    </div>
+                    {[12, 24, 48].map((h) => (
+                      <Button
+                        key={h}
+                        content={`${h} ч`}
+                        selected={fleaHours === h}
+                        mr={0.5}
+                        onClick={() => setFleaHours(h)}
+                      />
+                    ))}
+                  </div>
+                  {stash_items.filter((it) => !!it.flea_eligible).length ===
+                  0 ? (
+                    <Box fontSize="11px" color={EFT.textDim}>
+                      В схроне нет предметов с правом продажи (★).
+                    </Box>
+                  ) : (
+                    stash_items
+                      .filter((it) => !!it.flea_eligible)
+                      .slice(0, 6)
+                      .map((it) => (
+                        <div
+                          key={it.id}
+                          style={eftCardStyle(false, EFT.gold, {
+                            marginBottom: '5px',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                          })}
+                        >
+                          <span>
+                            {it.name} (#{it.id}) ·{' '}
+                            <b style={{ color: EFT.gold }}>★ Барахолка</b>
+                          </span>
+                          <Button
+                            content="Выставить"
+                            color="good"
+                            onClick={() =>
+                              act('create_flea_listing', {
+                                item_id: it.id,
+                                price: Number(fleaPrice) || 10000,
+                                duration_hours: fleaHours,
+                              })
+                            }
+                          />
+                        </div>
+                      ))
+                  )}
+                </div>
+
+                <div style={eftPanelStyle()}>
+                  <div
+                    style={{
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: EFT.textMuted,
+                      textTransform: 'uppercase',
+                      marginBottom: '8px',
+                    }}
+                  >
+                    Активные лоты (живут офлайн)
+                  </div>
+                  {flea_listings.length === 0 ? (
+                    <Box fontSize="12px" color={EFT.textDim}>
+                      Активных объявлений сейчас нет.
+                    </Box>
+                  ) : (
+                    flea_listings.map((l) => (
+                      <div
+                        key={l.id}
+                        style={eftCardStyle(false, EFT.olive, {
+                          marginBottom: '6px',
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                        })}
+                      >
+                        <div>
+                          <b>{l.name}</b> ×{l.quantity} · {l.seller_name} · до{' '}
+                          {l.expires_at}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center' }}>
+                          <span
+                            style={{
+                              color: EFT.gold,
+                              fontWeight: 700,
+                              marginRight: '10px',
+                            }}
+                          >
+                            {l.price.toLocaleString('ru-RU')} ₽
+                          </span>
+                          {l.seller_mercenary_id === mercenary_id ? (
                             <Button
-                              content="Сдать"
+                              content="Снять"
+                              color="bad"
+                              onClick={() =>
+                                act('cancel_flea_listing', { listing_id: l.id })
+                              }
+                            />
+                          ) : (
+                            <Button
+                              content="Купить"
                               color="good"
                               onClick={() =>
-                                act('complete_daily', { daily_id: dq.id })
+                                act('buy_flea_listing', { listing_id: l.id })
                               }
                             />
                           )}
-                        </Flex>
-                      </Stack.Item>
-                    ))}
-                  </Stack>
-                )}
-              </Section>
-            </Stack.Item>
-          )}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
-          {tab === 'shop' && (
-            <Stack.Item grow>
-              <Section title="Ассортимент Завхоза (покупки без права барахолки)">
-                <Stack vertical>
-                  {offers.map((o) => (
-                    <Stack.Item key={o.id}>
-                      <Flex
-                        justify="space-between"
-                        align="center"
-                        p={0.75}
-                        style={{
-                          backgroundColor: '#1a2028',
-                          border: '1px solid #2d3748',
-                          borderRadius: '4px',
-                        }}
-                      >
-                        <Box>
-                          <b>{o.name}</b>
-                          {!o.unlocked && (
-                            <Box fontSize="11px" color="#feb2b2">
-                              Откроется после сдачи задания «Забытый журнал»
-                            </Box>
-                          )}
-                        </Box>
-                        <Flex gap={1} align="center">
-                          <Box color="#f6e05e">
-                            {o.price.toLocaleString('ru-RU')} ₽
-                          </Box>
-                          <Button
-                            content="Купить"
-                            disabled={!o.unlocked || rubles < o.price}
-                            onClick={() => act('buy_offer', { offer_id: o.id })}
-                          />
-                        </Flex>
-                      </Flex>
-                    </Stack.Item>
-                  ))}
-                </Stack>
-              </Section>
-            </Stack.Item>
-          )}
+        {tab === 'skills' && (
+          <div style={eftPanelStyle()}>
+            <div
+              style={{
+                fontSize: '11px',
+                fontWeight: 700,
+                color: EFT.gold,
+                textTransform: 'uppercase',
+                marginBottom: '8px',
+                borderBottom: `1px solid ${EFT.border}`,
+                paddingBottom: '5px',
+              }}
+            >
+              Полевые (−10% уровня при смерти) и домашние навыки
+            </div>
+            {skills.map((s) => (
+              <div key={s.skill_id} style={{ marginBottom: '8px' }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: '12px',
+                    marginBottom: '3px',
+                  }}
+                >
+                  <span>{SKILL_NAMES[s.skill_id] || s.skill_id}</span>
+                  <b>
+                    Ур. {s.level} · {s.xp}/{s.level_cost}
+                  </b>
+                </div>
+                <ProgressBar
+                  value={s.xp}
+                  maxValue={s.level_cost || 100}
+                  color={s.is_field_skill ? 'good' : 'average'}
+                />
+              </div>
+            ))}
+          </div>
+        )}
 
-          {tab === 'insurance' && (
-            <Stack.Item grow>
-              <Stack vertical>
-                <Stack.Item>
-                  <Section title="Готовые и активные полисы (хранение возврата — 3 дня)">
-                    {insurance_policies.length === 0 ? (
-                      <Box color="#a0aec0" fontSize="12px">
-                        Нет активных полисов или страховых возвратов.
-                      </Box>
-                    ) : (
-                      <Stack vertical>
-                        {insurance_policies.map((p) => (
-                          <Stack.Item key={p.id}>
-                            <Flex justify="space-between" align="center">
-                              <Box>
-                                <b>{p.name}</b> (#{p.item_id}) —{' '}
-                                <span>{p.status}</span>
-                                {p.claim_expires_at && (
-                                  <span
-                                    style={{
-                                      color: '#a0aec0',
-                                      fontSize: '11px',
-                                    }}
-                                  >
-                                    {' '}
-                                    (забрать до {p.claim_expires_at})
-                                  </span>
-                                )}
-                              </Box>
-                              {p.status === 'ready_to_claim' && (
-                                <Button
-                                  content="Забрать в схрон"
-                                  color="good"
-                                  onClick={() =>
-                                    act('claim_insurance', { policy_id: p.id })
-                                  }
-                                />
-                              )}
-                            </Flex>
-                          </Stack.Item>
-                        ))}
-                      </Stack>
-                    )}
-                  </Section>
-                </Stack.Item>
-                <Stack.Item>
-                  <Section title="Застраховать предмет из схрона (3 000 ₽)">
-                    <Stack vertical>
-                      {stash_items.slice(0, 8).map((it) => (
-                        <Stack.Item key={it.id}>
-                          <Flex justify="space-between" align="center">
-                            <Box>
-                              {it.name} (#{it.id})
-                            </Box>
-                            <Button
-                              content="Застраховать"
-                              onClick={() =>
-                                act('insure_item', { item_id: it.id })
-                              }
-                            />
-                          </Flex>
-                        </Stack.Item>
-                      ))}
-                    </Stack>
-                  </Section>
-                </Stack.Item>
-              </Stack>
-            </Stack.Item>
-          )}
-
-          {tab === 'flea' && (
-            <Stack.Item grow>
-              {!flea_unlocked ? (
-                <Section title="Барахолка закрыта">
-                  <Box mb={1} color="#cbd5e0">
-                    Для доступа к барахолке отремонтируйте радиостанцию связи в
-                    убежище.
-                  </Box>
-                  <Button
-                    content="Завершить ремонт радиостанции и открыть барахолку"
-                    color="good"
-                    onClick={() => act('unlock_flea')}
+        {tab === 'messages' && (
+          <div>
+            <div style={eftPanelStyle({ marginBottom: '10px' })}>
+              <div
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  color: EFT.gold,
+                  textTransform: 'uppercase',
+                  marginBottom: '8px',
+                }}
+              >
+                Личное сообщение (хранится 7 дней, доходит офлайн)
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                <div style={{ marginRight: '8px' }}>
+                  <Input
+                    value={recipientCkey}
+                    placeholder="ckey получателя"
+                    width="150px"
+                    onInput={(_, value) => setRecipientCkey(value)}
                   />
-                </Section>
+                </div>
+                <div style={{ flex: 1, marginRight: '8px' }}>
+                  <Input
+                    value={msgBody}
+                    placeholder="Текст сообщения"
+                    fluid
+                    onInput={(_, value) => setMsgBody(value)}
+                  />
+                </div>
+                <Button
+                  content="Отправить"
+                  color="good"
+                  onClick={() => {
+                    if (recipientCkey.trim() && msgBody.trim()) {
+                      act('send_dm', {
+                        recipient_ckey: recipientCkey,
+                        body: msgBody,
+                      });
+                      setMsgBody('');
+                    }
+                  }}
+                />
+              </div>
+            </div>
+
+            <div style={eftPanelStyle()}>
+              <div
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 700,
+                  color: EFT.textMuted,
+                  textTransform: 'uppercase',
+                  marginBottom: '8px',
+                }}
+              >
+                Переписка (7 дней)
+              </div>
+              {direct_messages.length === 0 ? (
+                <Box fontSize="12px" color={EFT.textDim}>
+                  Сообщений пока нет.
+                </Box>
               ) : (
-                <Stack vertical>
-                  <Stack.Item>
-                    <Section title="Выставить предмет (лимит 3 лота · 12 / 24 / 48 ч)">
-                      <Flex gap={1} mb={1} align="center">
-                        <Input
-                          value={fleaPrice}
-                          placeholder="Цена ₽"
-                          width="110px"
-                          onInput={(_, val) => setFleaPrice(val)}
-                        />
-                        {[12, 24, 48].map((h) => (
-                          <Button
-                            key={h}
-                            content={`${h} ч`}
-                            selected={fleaHours === h}
-                            onClick={() => setFleaHours(h)}
-                          />
-                        ))}
-                      </Flex>
-                      <Stack vertical>
-                        {stash_items
-                          .filter((it) => !!it.flea_eligible)
-                          .slice(0, 6)
-                          .map((it) => (
-                            <Stack.Item key={it.id}>
-                              <Flex justify="space-between" align="center">
-                                <Box>
-                                  {it.name} (#{it.id}) · <b>Барахолка</b>
-                                </Box>
-                                <Button
-                                  content="Выставить"
-                                  color="good"
-                                  onClick={() =>
-                                    act('create_flea_listing', {
-                                      item_id: it.id,
-                                      price: Number(fleaPrice) || 10000,
-                                      duration_hours: fleaHours,
-                                    })
-                                  }
-                                />
-                              </Flex>
-                            </Stack.Item>
-                          ))}
-                      </Stack>
-                    </Section>
-                  </Stack.Item>
-                  <Stack.Item>
-                    <Section title="Активные лоты барахолки (живут офлайн)">
-                      {flea_listings.length === 0 ? (
-                        <Box color="#a0aec0" fontSize="12px">
-                          Активных объявлений сейчас нет.
-                        </Box>
-                      ) : (
-                        <Stack vertical>
-                          {flea_listings.map((l) => (
-                            <Stack.Item key={l.id}>
-                              <Flex justify="space-between" align="center">
-                                <Box>
-                                  <b>{l.name}</b> ×{l.quantity} · продавец:{' '}
-                                  {l.seller_name} · до {l.expires_at}
-                                </Box>
-                                <Flex gap={1} align="center">
-                                  <Box color="#f6e05e">
-                                    {l.price.toLocaleString('ru-RU')} ₽
-                                  </Box>
-                                  {l.seller_mercenary_id === mercenary_id ? (
-                                    <Button
-                                      content="Снять"
-                                      color="bad"
-                                      onClick={() =>
-                                        act('cancel_flea_listing', {
-                                          listing_id: l.id,
-                                        })
-                                      }
-                                    />
-                                  ) : (
-                                    <Button
-                                      content="Купить"
-                                      color="good"
-                                      onClick={() =>
-                                        act('buy_flea_listing', {
-                                          listing_id: l.id,
-                                        })
-                                      }
-                                    />
-                                  )}
-                                </Flex>
-                              </Flex>
-                            </Stack.Item>
-                          ))}
-                        </Stack>
-                      )}
-                    </Section>
-                  </Stack.Item>
-                </Stack>
-              )}
-            </Stack.Item>
-          )}
-
-          {tab === 'skills' && (
-            <Stack.Item grow>
-              <Section title="Полевые (штраф −10% уровня при смерти) и домашние навыки">
-                <Stack vertical>
-                  {skills.map((s) => (
-                    <Stack.Item key={s.skill_id}>
-                      <Box mb={0.5}>
-                        <Flex justify="space-between" fontSize="12px" mb={0.25}>
-                          <span>{SKILL_NAMES[s.skill_id] || s.skill_id}</span>
-                          <b>
-                            Ур. {s.level} · {s.xp}/{s.level_cost}
-                          </b>
-                        </Flex>
-                        <ProgressBar
-                          value={s.xp}
-                          maxValue={s.level_cost || 100}
-                          color={s.is_field_skill ? 'good' : 'average'}
-                        />
-                      </Box>
-                    </Stack.Item>
-                  ))}
-                </Stack>
-              </Section>
-            </Stack.Item>
-          )}
-
-          {tab === 'messages' && (
-            <Stack.Item grow>
-              <Stack vertical>
-                <Stack.Item>
-                  <Section title="Отправить личное сообщение (хранится 7 дней, доходит офлайн)">
-                    <Flex gap={1} mb={0.75} align="center">
-                      <Input
-                        value={recipientCkey}
-                        placeholder="ckey получателя"
-                        width="160px"
-                        onInput={(_, value) => setRecipientCkey(value)}
-                      />
-                      <Input
-                        value={msgBody}
-                        placeholder="Текст сообщения"
-                        fluid
-                        onInput={(_, value) => setMsgBody(value)}
-                      />
-                      <Button
-                        content="Отправить"
-                        color="good"
-                        onClick={() => {
-                          if (recipientCkey.trim() && msgBody.trim()) {
-                            act('send_dm', {
-                              recipient_ckey: recipientCkey,
-                              body: msgBody,
-                            });
-                            setMsgBody('');
-                          }
-                        }}
-                      />
-                    </Flex>
-                  </Section>
-                </Stack.Item>
-                <Stack.Item grow>
-                  <Section title="Переписка (последние 7 дней)">
-                    {direct_messages.length === 0 ? (
-                      <Box color="#a0aec0" fontSize="12px">
-                        Сообщений пока нет.
-                      </Box>
-                    ) : (
-                      <Stack vertical>
-                        {direct_messages.map((m) => (
-                          <Stack.Item key={m.id}>
-                            <Box
-                              p={0.75}
-                              style={{
-                                backgroundColor:
-                                  m.sender_ckey === self_ckey
-                                    ? '#1a2a38'
-                                    : '#1e242d',
-                                border: '1px solid #2d3748',
-                                borderRadius: '4px',
-                              }}
-                            >
-                              <Flex
-                                justify="space-between"
-                                fontSize="11px"
-                                color="#a0aec0"
-                                mb={0.25}
-                              >
-                                <span>
-                                  <b>{m.sender_name}</b> → {m.recipient_ckey}
-                                </span>
-                                <span>{m.created_at}</span>
-                              </Flex>
-                              <Box color="#edf2f7">{m.body}</Box>
-                            </Box>
-                          </Stack.Item>
-                        ))}
-                      </Stack>
+                direct_messages.map((m) => (
+                  <div
+                    key={m.id}
+                    style={eftCardStyle(
+                      false,
+                      m.sender_ckey === self_ckey ? EFT.info : EFT.gold,
+                      { marginBottom: '6px' },
                     )}
-                  </Section>
-                </Stack.Item>
-              </Stack>
-            </Stack.Item>
-          )}
-        </Stack>
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontSize: '11px',
+                        color: EFT.textMuted,
+                        marginBottom: '3px',
+                      }}
+                    >
+                      <span>
+                        <b>{m.sender_name}</b> → {m.recipient_ckey}
+                      </span>
+                      <span>{m.created_at}</span>
+                    </div>
+                    <div style={{ fontSize: '12px', color: EFT.text }}>
+                      {m.body}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
       </Window.Content>
     </Window>
   );

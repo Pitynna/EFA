@@ -14,6 +14,8 @@
 #define EFA_SLOT_BACK "back"
 #define EFA_SLOT_RIG "rig"
 #define EFA_SLOT_SECURE "secure"
+#define EFA_SLOT_PRIMARY "primary"
+#define EFA_SLOT_ARMOR "armor"
 
 #define EFA_CAT_BACKPACK "backpack"
 #define EFA_CAT_RIG "rig"
@@ -154,9 +156,11 @@ GLOBAL_LIST_EMPTY(efa_item_catalog)
 	category = EFA_CAT_WEAPON
 	grid_w = 4
 	grid_h = 2
+	allowed_equip_slots = list(EFA_SLOT_PRIMARY)
 	durability_label = "Состояние"
 	default_max_durability = 100
 	accent_color = "#4a5568"
+	visual_item_path = /obj/item/weapon/gun/rifle/mar40/efa_aksu
 
 /datum/efa_item_def/weapon_aksu_mod
 	type_id = "weapon_aksu_mod"
@@ -164,9 +168,11 @@ GLOBAL_LIST_EMPTY(efa_item_catalog)
 	category = EFA_CAT_WEAPON
 	grid_w = 4
 	grid_h = 2
+	allowed_equip_slots = list(EFA_SLOT_PRIMARY)
 	durability_label = "Состояние"
 	default_max_durability = 100
 	accent_color = "#2b6cb0"
+	visual_item_path = /obj/item/weapon/gun/rifle/mar40/efa_aksu
 
 /datum/efa_item_def/mod_optic_reddot
 	type_id = "mod_optic_reddot"
@@ -198,6 +204,7 @@ GLOBAL_LIST_EMPTY(efa_item_catalog)
 	category = EFA_CAT_ARMOR
 	grid_w = 3
 	grid_h = 3
+	allowed_equip_slots = list(EFA_SLOT_ARMOR)
 	durability_label = "Чехол"
 	default_max_durability = 60
 	accent_color = "#4a5d4a"
@@ -281,6 +288,8 @@ GLOBAL_LIST_EMPTY(efa_item_catalog)
 		"accent_color" = def ? def.accent_color : "#4a6572",
 		"can_equip_back" = def ? (EFA_SLOT_BACK in def.allowed_equip_slots) : FALSE,
 		"can_equip_rig" = def ? (EFA_SLOT_RIG in def.allowed_equip_slots) : FALSE,
+		"can_equip_primary" = def ? (EFA_SLOT_PRIMARY in def.allowed_equip_slots) : FALSE,
+		"can_equip_armor" = def ? (EFA_SLOT_ARMOR in def.allowed_equip_slots) : FALSE,
 		"children_count" = children_count,
 	)
 

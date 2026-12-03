@@ -397,6 +397,34 @@
 
 	sync_single_visual_slot(merc, EFA_SLOT_BACK, WEAR_BACK)
 	sync_single_visual_slot(merc, EFA_SLOT_RIG, WEAR_WAIST)
+	sync_primary_weapon_visual(merc)
+
+/datum/efa_profile/proc/sync_primary_weapon_visual(mob/living/carbon/human/efa_mercenary/merc)
+	var/datum/efa_item_instance/inst = get_equipped_item(EFA_SLOT_PRIMARY)
+	var/obj/item/existing = null
+	for(var/obj/item/held in list(merc.r_hand, merc.l_hand))
+		if(istype(held, /obj/item/weapon/gun/rifle/mar40/efa_aksu))
+			existing = held
+			break
+
+	if(!inst)
+		if(existing)
+			merc.drop_inv_item_to_loc(existing, null, TRUE, TRUE)
+			qdel(existing)
+		return
+
+	var/datum/efa_item_def/def = inst.get_def()
+	if(!def || !def.visual_item_path)
+		return
+
+	if(existing)
+		existing.name = inst.get_display_name()
+		return
+
+	var/obj/item/weapon/gun/rifle/mar40/efa_aksu/gun = new def.visual_item_path(merc)
+	gun.name = inst.get_display_name()
+	if(!merc.put_in_r_hand(gun) && !merc.put_in_l_hand(gun))
+		qdel(gun)
 
 /datum/efa_profile/proc/sync_single_visual_slot(mob/living/carbon/human/efa_mercenary/merc, efa_slot, cm_slot)
 	var/datum/efa_item_instance/inst = get_equipped_item(efa_slot)
@@ -451,26 +479,44 @@
 
 // Visual representations of equipped EFA gear on the mercenary.
 
+/obj/item/weapon/gun/rifle/mar40/efa_aksu
+	name = "АКСУ (база)"
+	desc = "Укороченный автомат наёмника EFA. Снимается и меняется через инвентарь и схрон."
+
 /obj/item/storage/backpack/efa_visual
 	name = "Тестовый рюкзак (4×4)"
-	desc = "Ваш рюкзак наёмника. Содержимое хранится в системе схрона EFA и доступно через шкаф убежища."
+	desc = "Ваш рюкзак наёмника. Нажмите, чтобы открыть тактический инвентарь EFA."
 	icon = 'icons/obj/items/clothing/backpacks.dmi'
 	icon_state = "backpack"
 
 /obj/item/storage/backpack/efa_visual/open(mob/user)
-	to_chat(user, SPAN_NOTICE("Откройте шкаф или ящик схрона в убежище, чтобы просмотреть и переложить содержимое рюкзака."))
+	var/mob/living/carbon/human/efa_mercenary/merc = user
+	if(istype(merc))
+		merc.efa_open_inventory_ui()
+		return
+	to_chat(user, SPAN_NOTICE("Откройте тактический инвентарь EFA."))
+
+/obj/item/storage/backpack/efa_visual/attack_self(mob/user)
+	open(user)
 
 /obj/item/storage/backpack/efa_visual/attackby(obj/item/W, mob/user)
-	to_chat(user, SPAN_NOTICE("В убежище складывайте вещи через шкаф схрона."))
+	open(user)
 	return FALSE
 
 /obj/item/storage/belt/marine/efa_visual
 	name = "Тестовая разгрузка (3×2)"
-	desc = "Ваша разгрузка наёмника. Содержимое хранится в системе схрона EFA и доступно через шкаф убежища."
+	desc = "Ваша разгрузка наёмника. Нажмите, чтобы открыть тактический инвентарь EFA."
 
 /obj/item/storage/belt/marine/efa_visual/open(mob/user)
-	to_chat(user, SPAN_NOTICE("Откройте шкаф или ящик схрона в убежище, чтобы просмотреть и переложить содержимое разгрузки."))
+	var/mob/living/carbon/human/efa_mercenary/merc = user
+	if(istype(merc))
+		merc.efa_open_inventory_ui()
+		return
+	to_chat(user, SPAN_NOTICE("Откройте тактический инвентарь EFA."))
+
+/obj/item/storage/belt/marine/efa_visual/attack_self(mob/user)
+	open(user)
 
 /obj/item/storage/belt/marine/efa_visual/attackby(obj/item/W, mob/user)
-	to_chat(user, SPAN_NOTICE("В убежище складывайте вещи через шкаф схрона."))
+	open(user)
 	return FALSE

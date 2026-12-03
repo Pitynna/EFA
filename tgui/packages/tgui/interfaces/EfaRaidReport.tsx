@@ -1,8 +1,9 @@
 import React from 'react';
 
 import { useBackend } from '../backend';
-import { Box, LabeledList, NoticeBox, Section, Stack } from '../components';
+import { Box, LabeledList } from '../components';
 import { Window } from '../layouts';
+import { EFT, eftBadgeStyle, eftCardStyle, eftPanelStyle } from './efaTheme';
 
 type RaidReport = {
   raid_id: number;
@@ -43,119 +44,222 @@ export const EfaRaidReport = () => {
 
   if (!report) {
     return (
-      <Window title="EFA · Итоги рейда" width={480} height={300}>
-        <Window.Content>
-          <Section>Отчёт о рейде недоступен.</Section>
+      <Window title="EFA · Итоги рейда" width={520} height={320}>
+        <Window.Content
+          style={{ backgroundColor: EFT.bg, color: EFT.text, padding: '12px' }}
+        >
+          <div style={eftPanelStyle()}>Отчёт о рейде недоступен.</div>
         </Window.Content>
       </Window>
     );
   }
 
   const isSuccess = report.outcome === 'extracted';
+  const statusColor = isSuccess ? EFT.olive : EFT.danger;
+  const statusBg = isSuccess ? EFT.oliveBg : EFT.dangerBg;
 
   return (
     <Window
       title={`EFA · Итоги рейда #${report.raid_id}`}
-      width={520}
-      height={540}
+      width={560}
+      height={580}
     >
-      <Window.Content scrollable>
-        <Stack vertical>
-          <Stack.Item>
-            {isSuccess ? (
-              <NoticeBox success>
-                <b>{report.outcome_label}</b> · {report.map_name}
-              </NoticeBox>
-            ) : (
-              <NoticeBox danger>
-                <b>{report.outcome_label}</b> · {report.map_name}
-              </NoticeBox>
+      <Window.Content
+        scrollable
+        style={{ backgroundColor: EFT.bg, color: EFT.text, padding: '12px' }}
+      >
+        {/* Banner */}
+        <div
+          style={{
+            backgroundColor: statusBg,
+            border: `1px solid ${statusColor}`,
+            borderLeft: `4px solid ${statusColor}`,
+            borderRadius: '3px',
+            padding: '12px 14px',
+            marginBottom: '12px',
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  fontSize: '18px',
+                  fontWeight: 700,
+                  letterSpacing: '0.6px',
+                  color: statusColor,
+                  textTransform: 'uppercase',
+                }}
+              >
+                {report.outcome_label}
+              </div>
+              <div
+                style={{
+                  fontSize: '12px',
+                  color: EFT.textMuted,
+                  marginTop: '2px',
+                }}
+              >
+                Локация: {report.map_name} · Длительность:{' '}
+                {formatDuration(report.duration_seconds)}
+              </div>
+            </div>
+            <span style={eftBadgeStyle(statusColor, EFT.bg)}>
+              {isSuccess ? 'ВЫЖИЛ' : 'ПОГИБ'}
+            </span>
+          </div>
+        </div>
+
+        {/* Death Details */}
+        {!isSuccess && (
+          <div
+            style={eftPanelStyle({
+              marginBottom: '10px',
+              borderColor: EFT.danger,
+            })}
+          >
+            <div
+              style={{
+                fontSize: '11px',
+                fontWeight: 700,
+                letterSpacing: '0.8px',
+                color: EFT.danger,
+                textTransform: 'uppercase',
+                marginBottom: '8px',
+              }}
+            >
+              Сведения о гибели
+            </div>
+            <LabeledList>
+              <LabeledList.Item label="Причина">
+                {report.death_reason || 'Неизвестно'}
+              </LabeledList.Item>
+              {report.killer_name && (
+                <LabeledList.Item label="Убийца">
+                  {report.killer_name}
+                </LabeledList.Item>
+              )}
+              {report.killer_ammo && (
+                <LabeledList.Item label="Патрон">
+                  {report.killer_ammo}
+                </LabeledList.Item>
+              )}
+            </LabeledList>
+          </div>
+        )}
+
+        {/* Combat Metrics Grid */}
+        <div style={eftPanelStyle({ marginBottom: '10px' })}>
+          <div
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              letterSpacing: '0.8px',
+              color: EFT.gold,
+              textTransform: 'uppercase',
+              marginBottom: '8px',
+              borderBottom: `1px solid ${EFT.border}`,
+              paddingBottom: '4px',
+            }}
+          >
+            Боевая сводка
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap' }}>
+            {[
+              { label: 'Личные убийства', val: `${report.kills}` },
+              { label: 'Нанесённый урон', val: `${report.damage_dealt}` },
+              { label: 'Точность', val: report.accuracy_text },
+              { label: 'Потеря крови', val: `${report.blood_lost} мл` },
+              { label: 'Вылечено ОЗ', val: `${report.health_restored}` },
+              {
+                label: 'Время в рейде',
+                val: formatDuration(report.duration_seconds),
+              },
+            ].map((m, idx) => (
+              <div
+                key={idx}
+                style={eftCardStyle(false, EFT.borderBright, {
+                  width: '47%',
+                  marginRight: idx % 2 === 0 ? '4%' : '0',
+                  marginBottom: '6px',
+                  boxSizing: 'border-box',
+                })}
+              >
+                <div style={{ fontSize: '10px', color: EFT.textMuted }}>
+                  {m.label}
+                </div>
+                <div
+                  style={{
+                    fontSize: '14px',
+                    fontWeight: 700,
+                    color: EFT.text,
+                    marginTop: '2px',
+                  }}
+                >
+                  {m.val}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Loot & Quest Outcomes */}
+        <div style={eftPanelStyle()}>
+          <div
+            style={{
+              fontSize: '11px',
+              fontWeight: 700,
+              letterSpacing: '0.8px',
+              color: EFT.textMuted,
+              textTransform: 'uppercase',
+              marginBottom: '8px',
+              borderBottom: `1px solid ${EFT.border}`,
+              paddingBottom: '4px',
+            }}
+          >
+            Имущество и находки
+          </div>
+          <LabeledList>
+            <LabeledList.Item label="Вынесено (★ барахолка)">
+              {report.extracted_items?.length ? (
+                <Box color={EFT.olive}>{report.extracted_items.join(', ')}</Box>
+              ) : (
+                <Box color={EFT.textDim}>Нет новых находок</Box>
+              )}
+            </LabeledList.Item>
+            {report.secure_saved_items?.length > 0 && (
+              <LabeledList.Item label="Спасено в 2×2">
+                <Box color={EFT.gold}>
+                  {report.secure_saved_items.join(', ')}
+                </Box>
+              </LabeledList.Item>
             )}
-          </Stack.Item>
-
-          {!isSuccess && (
-            <Stack.Item>
-              <Section title="Сведения о гибели">
-                <LabeledList>
-                  <LabeledList.Item label="Причина">
-                    {report.death_reason || 'Неизвестно'}
-                  </LabeledList.Item>
-                  {report.killer_name && (
-                    <LabeledList.Item label="Убийца">
-                      {report.killer_name}
-                    </LabeledList.Item>
-                  )}
-                  {report.killer_ammo && (
-                    <LabeledList.Item label="Патрон">
-                      {report.killer_ammo}
-                    </LabeledList.Item>
-                  )}
-                </LabeledList>
-              </Section>
-            </Stack.Item>
-          )}
-
-          <Stack.Item>
-            <Section title="Статистика боя">
-              <LabeledList>
-                <LabeledList.Item label="Время в рейде">
-                  {formatDuration(report.duration_seconds)}
-                </LabeledList.Item>
-                <LabeledList.Item label="Личные убийства">
-                  {report.kills}
-                </LabeledList.Item>
-                <LabeledList.Item label="Точность">
-                  {report.accuracy_text}
-                </LabeledList.Item>
-                <LabeledList.Item label="Нанесённый урон">
-                  {report.damage_dealt}
-                </LabeledList.Item>
-                <LabeledList.Item label="Потеря крови">
-                  {report.blood_lost} мл
-                </LabeledList.Item>
-                <LabeledList.Item label="Восстановлено здоровья">
-                  {report.health_restored}
-                </LabeledList.Item>
-              </LabeledList>
-            </Section>
-          </Stack.Item>
-
-          <Stack.Item>
-            <Section title="Имущество и находки">
-              <LabeledList>
-                <LabeledList.Item label="Вынесено (барахолка)">
-                  {report.extracted_items?.length
-                    ? report.extracted_items.join(', ')
-                    : 'Нет новых находок'}
-                </LabeledList.Item>
-                {report.secure_saved_items?.length > 0 && (
-                  <LabeledList.Item label="Спасено в 2×2 (без барахолки)">
-                    {report.secure_saved_items.join(', ')}
-                  </LabeledList.Item>
-                )}
-                {report.lost_items?.length > 0 && (
-                  <LabeledList.Item label="Потеряно в рейде">
-                    <Box color="#feb2b2">{report.lost_items.join(', ')}</Box>
-                  </LabeledList.Item>
-                )}
-                {report.extracted_quest_items?.length > 0 && (
-                  <LabeledList.Item label="Квестовые вынесены">
-                    <Box color="#9ae6b4">
-                      {report.extracted_quest_items.join(', ')}
-                    </Box>
-                  </LabeledList.Item>
-                )}
-                {report.lost_quest_items?.length > 0 && (
-                  <LabeledList.Item label="Квестовые потеряны">
-                    <Box color="#feb2b2">
-                      {report.lost_quest_items.join(', ')}
-                    </Box>
-                  </LabeledList.Item>
-                )}
-              </LabeledList>
-            </Section>
-          </Stack.Item>
-        </Stack>
+            {report.lost_items?.length > 0 && (
+              <LabeledList.Item label="Потеряно">
+                <Box color={EFT.danger}>{report.lost_items.join(', ')}</Box>
+              </LabeledList.Item>
+            )}
+            {report.extracted_quest_items?.length > 0 && (
+              <LabeledList.Item label="Квестовые вынесены">
+                <Box color={EFT.olive}>
+                  {report.extracted_quest_items.join(', ')}
+                </Box>
+              </LabeledList.Item>
+            )}
+            {report.lost_quest_items?.length > 0 && (
+              <LabeledList.Item label="Квестовые потеряны">
+                <Box color={EFT.danger}>
+                  {report.lost_quest_items.join(', ')}
+                </Box>
+              </LabeledList.Item>
+            )}
+          </LabeledList>
+        </div>
       </Window.Content>
     </Window>
   );

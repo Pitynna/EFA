@@ -202,7 +202,7 @@ GLOBAL_LIST_EMPTY(efa_silhouette_memory)
 	name = "Низкая баррикада"
 	desc = "Низкое укрытие. Лёжа за ним обзор перекрыт, стоя можно смотреть поверх."
 	icon = 'icons/obj/structures/barricades.dmi'
-	icon_state = "plasteel"
+	icon_state = "sandbag_0"
 	density = TRUE
 	anchored = TRUE
 	opacity = FALSE
