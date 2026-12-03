@@ -2712,8 +2712,13 @@
 #include "modular_efa\code\item_catalog.dm"
 #include "modular_efa\code\profile.dm"
 #include "modular_efa\code\stash_locker.dm"
+#include "modular_efa\code\perception.dm"
+#include "modular_efa\code\medicine.dm"
+#include "modular_efa\code\controls.dm"
+#include "modular_efa\code\scav_ai.dm"
 #include "modular_efa\code\raid.dm"
 #include "modular_efa\code\shelter.dm"
 #include "modular_efa\code\stage_b_selftest.dm"
 #include "modular_efa\code\stage_c_selftest.dm"
+#include "modular_efa\code\stage_d_selftest.dm"
 // END_INCLUDE

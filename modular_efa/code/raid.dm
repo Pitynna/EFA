@@ -7,10 +7,6 @@
 #define EFA_RAID_WARN_15_MIN 15 MINUTES
 #define EFA_RAID_WARN_10_MIN 10 MINUTES
 
-#define EFA_OUTCOME_EXTRACTED "extracted"
-#define EFA_OUTCOME_DIED "died"
-#define EFA_OUTCOME_TIMEOUT "timeout"
-
 SUBSYSTEM_DEF(efa_raids)
 	name = "EFA Raids"
 	wait = 1 SECONDS
@@ -108,15 +104,33 @@ SUBSYSTEM_DEF(efa_raids)
 	var/list/turf/extract_turfs = list()
 	var/list/datum/efa_raid_participation/participants = list()
 	var/list/atom/spawned_objects = list()
+	var/list/mob/living/carbon/human/efa_scav/scavs = list()
+	var/weather_mode = EFA_WEATHER_CLEAR
 
 /datum/efa_raid_instance/New(_raid_id, _map_id, _duration_seconds, _raid_token)
 	..()
 	raid_id = _raid_id
 	map_id = _map_id
+	if(map_id == "combat_probe_stage_d")
+		map_name = "Боевой полигон (Этап D)"
 	duration_seconds = max(5, _duration_seconds)
 	raid_token = _raid_token
 	started_at = world.time
 	ends_at = started_at + (duration_seconds * 10)
+
+/datum/efa_raid_instance/proc/set_weather_mode(new_mode)
+	weather_mode = new_mode
+
+/datum/efa_raid_instance/proc/get_weather_label()
+	switch(weather_mode)
+		if(EFA_WEATHER_RAIN)
+			return "Дождь (атмосферный)"
+		if(EFA_WEATHER_FOG)
+			return "Густой туман"
+		if(EFA_WEATHER_NIGHT)
+			return "Ночь"
+		else
+			return "Ясно"
 
 /datum/efa_raid_instance/Destroy()
 	if(!closed)
@@ -133,7 +147,7 @@ SUBSYSTEM_DEF(efa_raids)
 	return max(0, round((ends_at - now) / 10))
 
 /datum/efa_raid_instance/proc/load_map()
-	var/datum/map_template/efa_test_raid/template = new()
+	var/datum/map_template/template = (map_id == "combat_probe_stage_d") ? new /datum/map_template/efa_combat_probe() : new /datum/map_template/efa_test_raid()
 	var/w = template.width
 	var/h = template.height
 	if(!w || !h)
@@ -172,6 +186,17 @@ SUBSYSTEM_DEF(efa_raids)
 			else if(istype(A, /obj/structure/efa_test_hazard))
 				var/obj/structure/efa_test_hazard/H = A
 				H.raid = src
+			else if(istype(A, /obj/structure/efa_weather_switch))
+				var/obj/structure/efa_weather_switch/WS = A
+				WS.raid = src
+			else if(istype(A, /obj/effect/efa_scav_spawn_calm))
+				var/mob/living/carbon/human/efa_scav/calm_bot = new(T, EFA_SCAV_CALM, src)
+				scavs += calm_bot
+				qdel(A)
+			else if(istype(A, /obj/effect/efa_scav_spawn_aggressive))
+				var/mob/living/carbon/human/efa_scav/agg_bot = new(T, EFA_SCAV_AGGRESSIVE, src)
+				scavs += agg_bot
+				qdel(A)
 
 	if(!spawn_turf)
 		spawn_turf = locate(corner.x + 2, corner.y + floor(h / 2), corner.z)
@@ -204,6 +229,15 @@ SUBSYSTEM_DEF(efa_raids)
 			finish_participant(part, EFA_OUTCOME_DIED, part.death_reason || "Погиб от ранений")
 			continue
 
+		// Tick stamina, aim fatigue, bleeding, and active medical actions.
+		part.mercenary.efa_tick_stamina_and_aim()
+		var/datum/efa_health_state/hs = part.mercenary.get_efa_health()
+		if(hs)
+			hs.step_medical_action()
+			hs.tick_bleeding()
+			if(part.finished)
+				continue
+
 		// Check extraction zone state.
 		var/turf/merc_turf = get_turf(part.mercenary)
 		var/in_zone = is_turf_in_extract_zone(merc_turf)
@@ -229,6 +263,12 @@ SUBSYSTEM_DEF(efa_raids)
 			continue
 
 		active_count++
+
+	for(var/mob/living/carbon/human/efa_scav/bot in scavs.Copy())
+		if(QDELETED(bot) || bot.stat == DEAD)
+			continue
+		if(bot.efa_brain)
+			bot.efa_brain.tick_ai(now)
 
 	if(active_count == 0 || now >= ends_at)
 		close_raid()
@@ -311,6 +351,11 @@ SUBSYSTEM_DEF(efa_raids)
 	if(closed)
 		return
 	closed = TRUE
+
+	for(var/mob/living/carbon/human/efa_scav/bot in scavs)
+		if(!QDELETED(bot))
+			qdel(bot)
+	scavs = list()
 
 	for(var/atom/A in spawned_objects)
 		if(!QDELETED(A))
@@ -724,6 +769,12 @@ SUBSYSTEM_DEF(efa_raids)
 				"description" = "Нейтральная тестовая площадка с точкой добычи, квестовым журналом и гарантированным выходом.",
 				"landmarks" = "Восточный выход — зелёная зона эвакуации у восточной стены за центральным проходом (ориентиры читаются только до входа в рейд).",
 			),
+			list(
+				"id" = "combat_probe_stage_d",
+				"name" = "Боевой полигон (Этап D)",
+				"description" = "Компактная сцена боя и восприятия: коридор с поворотом, низкая баррикада, пульт погоды/тумана, добыча и два диких разных характеров (спокойный и агрессивный).",
+				"landmarks" = "Восточный выход — зелёная зона за залом диких у восточной стены (ориентиры читаются только до входа в рейд).",
+			),
 		),
 	)
 
@@ -738,7 +789,9 @@ SUBSYSTEM_DEF(efa_raids)
 	last_error = null
 	switch(action)
 		if("start_raid")
-			var/map_id = "[params["map_id"]]" || "test_raid_neutral"
+			var/map_id = "[params["map_id"]]"
+			if(map_id != "test_raid_neutral" && map_id != "combat_probe_stage_d")
+				map_id = "test_raid_neutral"
 			var/dur = text2num("[params["duration_seconds"]]")
 			if(dur != EFA_RAID_DEFAULT_DURATION_SEC && dur != EFA_RAID_TEST_DURATION_SEC)
 				dur = EFA_RAID_DEFAULT_DURATION_SEC

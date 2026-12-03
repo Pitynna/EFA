@@ -4,6 +4,10 @@
 #define EFA_LOC_EQUIPPED "equipped"
 #define EFA_LOC_CONTAINER "container"
 
+#define EFA_OUTCOME_EXTRACTED "extracted"
+#define EFA_OUTCOME_DIED "died"
+#define EFA_OUTCOME_TIMEOUT "timeout"
+
 #define EFA_SLOT_BACK "back"
 #define EFA_SLOT_RIG "rig"
 #define EFA_SLOT_SECURE "secure"
