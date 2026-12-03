@@ -18,6 +18,10 @@
 #define EFA_CAT_MEDICAL "medical"
 #define EFA_CAT_MATERIAL "material"
 #define EFA_CAT_KEY "key"
+#define EFA_CAT_WEAPON "weapon"
+#define EFA_CAT_MOD "mod"
+#define EFA_CAT_ARMOR "armor"
+#define EFA_CAT_FUEL "fuel"
 
 GLOBAL_LIST_EMPTY(efa_item_catalog)
 
@@ -130,6 +134,80 @@ GLOBAL_LIST_EMPTY(efa_item_catalog)
 	grid_w = 1
 	grid_h = 1
 	accent_color = "#b7791f"
+
+/datum/efa_item_def/fuel_canister
+	type_id = "fuel_canister"
+	display_name = "Канистра топлива"
+	category = EFA_CAT_FUEL
+	grid_w = 2
+	grid_h = 2
+	durability_label = "Топливо"
+	default_max_durability = 100
+	accent_color = "#b85d19"
+
+/datum/efa_item_def/weapon_aksu
+	type_id = "weapon_aksu"
+	display_name = "АКСУ (база)"
+	category = EFA_CAT_WEAPON
+	grid_w = 4
+	grid_h = 2
+	durability_label = "Состояние"
+	default_max_durability = 100
+	accent_color = "#4a5568"
+
+/datum/efa_item_def/weapon_aksu_mod
+	type_id = "weapon_aksu_mod"
+	display_name = "АКСУ (сборка Завхоза)"
+	category = EFA_CAT_WEAPON
+	grid_w = 4
+	grid_h = 2
+	durability_label = "Состояние"
+	default_max_durability = 100
+	accent_color = "#2b6cb0"
+
+/datum/efa_item_def/mod_optic_reddot
+	type_id = "mod_optic_reddot"
+	display_name = "Коллиматор ОКП-7"
+	category = EFA_CAT_MOD
+	grid_w = 1
+	grid_h = 1
+	accent_color = "#3182ce"
+
+/datum/efa_item_def/mod_optic_acog
+	type_id = "mod_optic_acog"
+	display_name = "Оптика ПСО-1"
+	category = EFA_CAT_MOD
+	grid_w = 2
+	grid_h = 1
+	accent_color = "#2c5282"
+
+/datum/efa_item_def/mod_grip_angled
+	type_id = "mod_grip_angled"
+	display_name = "Угловая рукоятка"
+	category = EFA_CAT_MOD
+	grid_w = 1
+	grid_h = 1
+	accent_color = "#38a169"
+
+/datum/efa_item_def/armor_vest_test
+	type_id = "armor_vest_test"
+	display_name = "Бронежилет 6Б23 (грудь + живот)"
+	category = EFA_CAT_ARMOR
+	grid_w = 3
+	grid_h = 3
+	durability_label = "Чехол"
+	default_max_durability = 60
+	accent_color = "#4a5d4a"
+
+/datum/efa_item_def/armor_plate_class4
+	type_id = "armor_plate_class4"
+	display_name = "Бронеплита кл. 4 (грудь)"
+	category = EFA_CAT_ARMOR
+	grid_w = 2
+	grid_h = 2
+	durability_label = "Плита"
+	default_max_durability = 50
+	accent_color = "#2f4f4f"
 
 /datum/efa_item_instance
 	var/id = 0

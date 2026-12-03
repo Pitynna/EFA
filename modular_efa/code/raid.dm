@@ -102,6 +102,10 @@ SUBSYSTEM_DEF(efa_raids)
 	var/datum/turf_reservation/reservation
 	var/turf/spawn_turf
 	var/list/turf/extract_turfs = list()
+	var/list/turf/conditional_extract_turfs = list()
+	var/list/obj/effect/efa_conditional_extract_zone/conditional_extract_markers = list()
+	var/conditional_exit_open = FALSE
+	var/conditional_extract_name = "Северный выход (условный)"
 	var/list/datum/efa_raid_participation/participants = list()
 	var/list/atom/spawned_objects = list()
 	var/list/mob/living/carbon/human/efa_scav/scavs = list()
@@ -173,6 +177,15 @@ SUBSYSTEM_DEF(efa_raids)
 				qdel(A)
 			else if(istype(A, /obj/effect/efa_extract_zone))
 				extract_turfs += T
+			else if(istype(A, /obj/effect/efa_conditional_extract_zone))
+				conditional_extract_turfs += T
+				conditional_extract_markers += A
+			else if(istype(A, /obj/structure/efa_conditional_exit_switch))
+				var/obj/structure/efa_conditional_exit_switch/SW = A
+				SW.raid = src
+			else if(istype(A, /obj/structure/efa_loot_container))
+				var/obj/structure/efa_loot_container/LC = A
+				LC.raid = src
 			else if(istype(A, /obj/effect/efa_loot_marker))
 				var/obj/item/efa_raid_loot/key_loot = new(T, "raid_key_test", src)
 				spawned_objects += key_loot
@@ -202,8 +215,21 @@ SUBSYSTEM_DEF(efa_raids)
 		spawn_turf = locate(corner.x + 2, corner.y + floor(h / 2), corner.z)
 	return TRUE
 
+/datum/efa_raid_instance/proc/open_conditional_exit(mob/activator)
+	conditional_exit_open = TRUE
+	for(var/obj/effect/efa_conditional_extract_zone/marker in conditional_extract_markers)
+		if(!QDELETED(marker))
+			marker.set_open_visual()
+	notify_active(SPAN_BOLDNOTICE("Питание подано — «[conditional_extract_name]» теперь открыт в этом рейде!"))
+
 /datum/efa_raid_instance/proc/is_turf_in_extract_zone(turf/T)
-	return T && (T in extract_turfs)
+	if(!T)
+		return FALSE
+	if(T in extract_turfs)
+		return TRUE
+	if(conditional_exit_open && (T in conditional_extract_turfs))
+		return TRUE
+	return FALSE
 
 /datum/efa_raid_instance/proc/tick_raid(now = world.time)
 	if(closed)
@@ -314,6 +340,12 @@ SUBSYSTEM_DEF(efa_raids)
 	part.finished = TRUE
 	part.committed_outcome = db_res["committed_outcome"]
 
+	// Stage E: death/timeout applies 10% field skill penalty; actual raid time accelerates hideout production on ALL outcomes (answers #74–#75).
+	if(outcome == EFA_OUTCOME_DIED || outcome == EFA_OUTCOME_TIMEOUT)
+		part.profile.apply_death_skill_penalty()
+	var/actual_raid_sec = max(1, round((world.time - part.started_at) / 10))
+	part.profile.sync_shelter_time(actual_raid_sec)
+
 	if(part.shelter)
 		part.shelter.last_raid_report = report
 
@@ -370,6 +402,8 @@ SUBSYSTEM_DEF(efa_raids)
 		QDEL_NULL(reservation)
 
 	extract_turfs = list()
+	conditional_extract_turfs = list()
+	conditional_extract_markers = list()
 	spawn_turf = null
 
 	var/datum/efa_db_client/db = get_efa_db()

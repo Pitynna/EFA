@@ -738,13 +738,7 @@ BEGIN
 					ELSE v_elapsed + p_extra_raid_seconds
 				END
 			),
-			status = CASE
-				WHEN progress_seconds + CASE
-					WHEN requires_generator = 1 THEN v_powered_sec + IF(v_gen_running = 1 AND v_fuel > 0, p_extra_raid_seconds, 0)
-					ELSE v_elapsed + p_extra_raid_seconds
-				END >= duration_seconds THEN 'ready'
-				ELSE 'active'
-			END,
+			status = IF(progress_seconds >= duration_seconds, 'ready', 'active'),
 			last_tick_at = CURRENT_TIMESTAMP
 		WHERE mercenary_id = p_mercenary_id AND status = 'active';
 

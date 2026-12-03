@@ -27,6 +27,18 @@
 /obj/effect/efa_extract_zone,
 /turf/open/floor/plating,
 /area/efa_raid_extract)
+"h" = (
+/obj/structure/efa_loot_container,
+/turf/open/floor/plating,
+/area/efa_raid_test)
+"i" = (
+/obj/structure/efa_conditional_exit_switch,
+/turf/open/floor/plating,
+/area/efa_raid_test)
+"j" = (
+/obj/effect/efa_conditional_extract_zone,
+/turf/open/floor/plating,
+/area/efa_raid_extract)
 
 (1,1,1) = {"
 a
@@ -85,9 +97,9 @@ a
 b
 b
 a
+h
 b
-b
-b
+i
 a
 b
 b
@@ -108,7 +120,7 @@ a
 "}
 (7,1,1) = {"
 a
-b
+j
 b
 b
 b
@@ -121,7 +133,7 @@ a
 "}
 (8,1,1) = {"
 a
-b
+j
 b
 a
 b

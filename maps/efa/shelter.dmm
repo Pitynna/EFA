@@ -10,7 +10,7 @@
 /turf/open/floor/plating,
 /area/efa_shelter)
 "d" = (
-/obj/structure/surface/table,
+/obj/structure/efa_comms_laptop,
 /turf/open/floor/plating,
 /area/efa_shelter)
 "e" = (
@@ -23,6 +23,14 @@
 /area/efa_shelter)
 "g" = (
 /obj/structure/efa_raid_door,
+/turf/open/floor/plating,
+/area/efa_shelter)
+"h" = (
+/obj/structure/efa_workbench,
+/turf/open/floor/plating,
+/area/efa_shelter)
+"i" = (
+/obj/structure/efa_generator,
 /turf/open/floor/plating,
 /area/efa_shelter)
 
@@ -41,7 +49,7 @@ c
 b
 b
 b
-b
+i
 a
 "}
 (3,1,1) = {"
@@ -73,7 +81,7 @@ a
 "}
 (6,1,1) = {"
 a
-b
+h
 b
 b
 b
