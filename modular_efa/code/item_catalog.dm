@@ -6,11 +6,14 @@
 
 #define EFA_SLOT_BACK "back"
 #define EFA_SLOT_RIG "rig"
+#define EFA_SLOT_SECURE "secure"
 
 #define EFA_CAT_BACKPACK "backpack"
 #define EFA_CAT_RIG "rig"
+#define EFA_CAT_SECURE "secure"
 #define EFA_CAT_MEDICAL "medical"
 #define EFA_CAT_MATERIAL "material"
+#define EFA_CAT_KEY "key"
 
 GLOBAL_LIST_EMPTY(efa_item_catalog)
 
@@ -37,6 +40,10 @@ GLOBAL_LIST_EMPTY(efa_item_catalog)
 	var/list/allowed_equip_slots = list()
 	/// Whether this container can be placed inside another container while holding items.
 	var/allow_nested_filled = FALSE
+	/// If TRUE (2x2 secure container), forbids nesting ANY container/backpack/rig inside it even when empty.
+	var/forbids_nested_containers = FALSE
+	/// If TRUE, item stays locked in its equipped slot and cannot be unequipped to stash.
+	var/locked_to_slot = FALSE
 	var/durability_label = null
 	var/default_max_durability = null
 	var/accent_color = "#4a6572"
@@ -71,6 +78,19 @@ GLOBAL_LIST_EMPTY(efa_item_catalog)
 	accent_color = "#6b5b3e"
 	visual_item_path = /obj/item/storage/belt/marine/efa_visual
 
+/datum/efa_item_def/secure_container_2x2
+	type_id = "secure_container_2x2"
+	display_name = "Защищённый контейнер (2×2)"
+	category = EFA_CAT_SECURE
+	grid_w = 2
+	grid_h = 2
+	inner_w = 2
+	inner_h = 2
+	allowed_equip_slots = list(EFA_SLOT_SECURE)
+	forbids_nested_containers = TRUE
+	locked_to_slot = TRUE
+	accent_color = "#7a5c1f"
+
 /datum/efa_item_def/medkit_ifak
 	type_id = "medkit_ifak"
 	display_name = "Аптечка ИФАК"
@@ -99,6 +119,14 @@ GLOBAL_LIST_EMPTY(efa_item_catalog)
 	grid_h = 1
 	accent_color = "#5d6873"
 
+/datum/efa_item_def/raid_key_test
+	type_id = "raid_key_test"
+	display_name = "Редкий ключ (тест)"
+	category = EFA_CAT_KEY
+	grid_w = 1
+	grid_h = 1
+	accent_color = "#b7791f"
+
 /datum/efa_item_instance
 	var/id = 0
 	var/mercenary_id = 0
@@ -113,6 +141,7 @@ GLOBAL_LIST_EMPTY(efa_item_catalog)
 	var/durability = null
 	var/max_durability = null
 	var/flea_eligible = FALSE
+	var/in_raid_participation_id = null
 
 /datum/efa_item_instance/proc/get_def()
 	return efa_get_item_def(type_id)
@@ -150,6 +179,8 @@ GLOBAL_LIST_EMPTY(efa_item_catalog)
 		"inner_h" = def ? def.inner_h : 0,
 		"is_container" = def ? def.is_container() : FALSE,
 		"allow_nested_filled" = def ? def.allow_nested_filled : FALSE,
+		"forbids_nested_containers" = def ? def.forbids_nested_containers : FALSE,
+		"locked_to_slot" = def ? def.locked_to_slot : FALSE,
 		"location_kind" = location_kind,
 		"parent_item_id" = parent_item_id,
 		"equip_slot" = equip_slot,
@@ -161,6 +192,7 @@ GLOBAL_LIST_EMPTY(efa_item_catalog)
 		"max_durability" = max_durability,
 		"durability_label" = def ? def.durability_label : null,
 		"flea_eligible" = flea_eligible,
+		"in_raid" = !isnull(in_raid_participation_id),
 		"accent_color" = def ? def.accent_color : "#4a6572",
 		"can_equip_back" = def ? (EFA_SLOT_BACK in def.allowed_equip_slots) : FALSE,
 		"can_equip_rig" = def ? (EFA_SLOT_RIG in def.allowed_equip_slots) : FALSE,
